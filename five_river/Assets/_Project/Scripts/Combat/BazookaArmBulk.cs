@@ -20,6 +20,13 @@ namespace FiveRivers.Combat
         [Tooltip("손 · 손가락 뼈 가중치가 이 값부터 줄여 skinTo 에서 0 (손목의 소매 끝 접힘은 .30~.45, 손 피부는 .45 이상)")]
         [SerializeField, Range(0f, 1f)] float skinFrom = .40f;
         [SerializeField, Range(0f, 1f)] float skinTo = .60f;
+        // 2026-11-29 (사용자 지시 "바주카 손도 너무 굵고"): 11-27 에 소매를 걷어 아래팔이 맨살이 됐는데(BALANCE 4-8, 띠는 f 0.14 에서 끝남)
+        // 긴 소매용 두께(pad, f 0.25~1.0 에 3.1~2.4 cm)가 맨살 위에 그대로 더해지고 있었다. 실측(왼팔 메시 단위 둘레, 손바닥 폭 8.8 cm 라
+        // 사람 치수와 바로 비교됨, 게임에서는 x1.9): f 0.5 22.4 → 29.8 cm, f 0.86 15.0 → 22.2 cm(+48 %) — 사람은 약 25 · 18 cm.
+        // 걷은 소매에서는 rolledPad 만 더한다: 팔꿈치 쪽 절반에만 1.2 cm(가운데 22.4 → 23.7 · 가장 굵은 곳 24.8 → 25.7 cm, 사람 약 25 · 27 cm),
+        // 손목 쪽(f 0.85 부터)은 원본 그대로(15.0 · 13.5 cm). 손목까지 1.5~2 cm 를 더해 봤더니 손과 만나는 자리에 턱이 생겨 뺐다.
+        [SerializeField] bool sleevesRolled = true;
+        [SerializeField] AnimationCurve rolledPad = DefaultRolledPad();
 
         Mesh[] sources, built;
         Bounds[] sourceBounds;
@@ -28,6 +35,11 @@ namespace FiveRivers.Combat
             new Keyframe(0f, 0f), new Keyframe(.12f, 0f),          // 팔꿈치의 걷어 올린 소매 뭉치(이미 13 cm)는 그대로
             new Keyframe(.25f, .031f), new Keyframe(.70f, .031f),  // 아래팔: 7.5x6.3 → 9.7x8.7 cm (팔 배율 전)
             new Keyframe(1f, .024f), new Keyframe(1.15f, .024f));   // 손목 쪽 소매 끝: 7.2x4.9 → 8.9x7.3 cm
+
+        public static AnimationCurve DefaultRolledPad() => new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(.12f, 0f),          // 접힌 띠(f 0.14 까지)는 그대로
+            new Keyframe(.25f, .012f), new Keyframe(.55f, .012f),  // 맨살 아래팔의 팔꿈치 쪽 절반
+            new Keyframe(.85f, 0f), new Keyframe(1.15f, 0f));       // 손목 쪽은 원본 그대로
 
         void Awake() => Build();
 
@@ -68,7 +80,7 @@ namespace FiveRivers.Combat
                 var bones = skin.bones;
                 var names = new string[bones.Length];
                 for (int b = 0; b < bones.Length; b++) names[b] = bones[b] != null ? bones[b].name : "";
-                var moved = ArmBulk.Apply(source.vertices, source.boneWeights, names, source.bindposes, pad, gain, skinFrom, skinTo, out float maxMove);
+                var moved = ArmBulk.Apply(source.vertices, source.boneWeights, names, source.bindposes, sleevesRolled ? rolledPad : pad, gain, skinFrom, skinTo, out float maxMove);   // 2026-11-29 (사용자 지시 "바주카 손도 너무 굵고")
                 if (moved == null)
                 {
                     Debug.LogWarning($"BazookaArmBulk: no forearm/hand bones or unexpected units on {skin.name}.", this);

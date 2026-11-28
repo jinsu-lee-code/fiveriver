@@ -59,12 +59,12 @@ MonoBehaviour:
     gunfireMin: 8
     gunfireMax: 18
   - section: 9
-    distantMin: 8
-    distantMax: 18
+    distantMin: 6
+    distantMax: 13
     distantLevel: 0.8
-    nearMin: 22
-    nearMax: 32
-    nearFirstDelay: 10
+    nearMin: 12
+    nearMax: 16
+    nearFirstDelay: 8
     nearMaxCount: 1
     zone: 1
     playerMin: 34

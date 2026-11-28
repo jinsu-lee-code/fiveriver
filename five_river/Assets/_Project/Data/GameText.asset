@@ -45,7 +45,7 @@ MonoBehaviour:
   objectiveSilence: "\uD0C4\uC57D \uC0C1\uC790\uC5D0\uC11C \uD0C4\uC57D\uC744 \uBCF4\uCDA9\uD558\uB77C"
   objectiveTankMove: "\uC624\uB978\uCABD \uCC38\uD638 \uB05D\uC73C\uB85C \uC774\uB3D9\uD558\uB77C"
   objectiveTankEquip: "2 \uD0A4\uB85C \uB85C\uCF13\uD3EC\uB97C \uAEBC\uB0B4\uB77C"
-  objectiveTankFire: "\uB85C\uCF13\uD3EC\uB85C \uC804\uCC28 \uC606\uBA74\uC744 \uB178\uB824\uB77C"
+  objectiveTankFire: "전차를 막아라 · 옆구리로 돌아 들어가라"
   objectiveTankFinish: "\uAC19\uC740 \uC606\uBA74\uC5D0 \uD55C \uBC1C \uB354 \uC3F4\uB77C"
   objectiveTankWait: "\uC5C4\uD3D0\uD558\uBA70 \uC804\uCC28\uC758 \uC811\uADFC\uC744
     \uAE30\uB2E4\uB824\uB77C"
@@ -92,7 +92,7 @@ MonoBehaviour:
     voice: 
   tankRicochet:
     speaker: "\uBD84\uB300\uC7A5"
-    text: "\uC606\uAD6C\uB9AC! \uC606\uAD6C\uB9AC\uB97C \uB178\uB824!"
+    text: "튕겼다! 정면 말고, 옆으로 돌아서 쏴!"
     duration: 2.5
     voice: 
   tankFirstHit:

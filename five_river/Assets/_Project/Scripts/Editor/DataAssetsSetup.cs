@@ -38,7 +38,7 @@ namespace FiveRivers.EditorTools
                 w.m1ReloadEmptyTime = 2.5f; w.m1ReloadPartialTime = 3.2f; w.m1EquipTime = 0.5f; w.m1UnequipTime = 0.4f;
                 w.hipFov = 70f; w.m1AimFov = 50f; w.aimBlendTime = 0.18f;
                 w.bazookaRockets = 5; w.bazookaReloadTime = 2.2f; w.bazookaEquipTime = 0.7f; w.bazookaAimFov = 55f; w.bazookaRecoilPitch = 4f;
-                w.rocketSpeed = 60f; w.rocketLifetime = 3f; w.rocketBlastRadius = 3f; w.rocketBlastDamage = 150f;
+                w.rocketSpeed = 60f; w.rocketLifetime = 3f; w.rocketBlastRadius = 3f; w.rocketBlastDamage = 150f; w.bazookaPreTankRockets = 2; w.rocketInfantryRadius = 1.5f; w.rocketInfantryMaxVictims = 1;
                 w.resupplyDistance = 2.2f;
             });
             Ensure<WaveConfig>("WaveConfig", w =>
@@ -98,7 +98,7 @@ namespace FiveRivers.EditorTools
             g.objectiveAssault = "진지를 지켜라 · 밝을 때 엄폐해서 쏴라";
             g.objectiveSilence = "탄약 상자에서 탄약을 보충하라";
             g.objectiveTankMove = "측면 둔덕으로 이동하라";
-            g.objectiveTankFire = "로켓포로 전차 옆면을 노려라";
+            g.objectiveTankFire = "전차를 막아라 · 옆구리로 돌아 들어가라"; // 2026-11-29: GameText.asset 과 맞춤
             g.objectiveAllySupport = "엎드려라";
 
             g.resupplyPrompt = "탄약 보충";
@@ -113,7 +113,7 @@ namespace FiveRivers.EditorTools
             g.parkCall1 = Line("박용팔", "만수야.", 2.5f, "");
             g.parkCall2 = Line("박용팔", "최만수! …만수 못 봤어?", 3.5f, "");
             g.tankArrives = Line("분대장", "전차다! 정면은 안 돼, 옆으로 돌아!", 3.5f, "");
-            g.tankRicochet = Line("분대장", "옆구리! 옆구리를 노려!", 2.5f, "");
+            g.tankRicochet = Line("분대장", "튕겼다! 정면 말고, 옆으로 돌아서 쏴!", 2.5f, ""); // 2026-11-29: GameText.asset 과 맞춤
             g.allySupport = Line("분대장", "엎드려! 지원 온다!", 3f, "");
 
             g.resultDate = "1950년 8월 · 다부동";

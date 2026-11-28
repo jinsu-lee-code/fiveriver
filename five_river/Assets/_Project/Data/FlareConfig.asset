@@ -14,10 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: FiveRivers::FiveRivers.Data.FlareConfig
   scoutFlareDelay: 8
   assaultFirstDelay: 5
-  assaultInterval: 24
-  burnTime: 16
+  assaultInterval: 20
+  burnTime: 14
   fadeTime: 3
-  launchHeight: 45
+  launchHeight: 40
   fallSpeed: 1.6
   swayAmplitude: 1.5
   lightIntensity: 1900
@@ -27,3 +27,5 @@ MonoBehaviour:
   bounceSoil: {r: 0.62, g: 0.5, b: 0.38, a: 1}
   bounceRangePad: 30
   revealCloseStopsDown: 0.6
+  shadowDepthBias: 0.02
+  shadowNormalBias: 0.1

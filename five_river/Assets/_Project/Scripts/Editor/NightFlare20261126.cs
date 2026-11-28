@@ -30,7 +30,10 @@ namespace FiveRivers.EditorTools
 
         // 2026-11-27 (사용자 "지금 밝기가 너무 어두운 거 같지 않니?", 후보 A 1.25 · B 1.4 · C 1.2+그늘 들기를 같은 자리에서 비교,
         // 감독 결정 B): 밤 노출만 1.0 -> 1.4. 조명탄 없을 때 참호 앞 모래주머니 · 발밑 길이 읽히고, 하늘 · 먼 능선은 어둡게 남는다.
-        public static readonly Values Now = new Values { exposure = 1.4f, saturation = -60f, flareRange = 90f, fogLight = 0.7f, sky = 0.06f, shadowLift = 0f, shadowEnd = 0.2f };
+        // 2026-11-28 (사용자 "화면 밝기가 왜 이리 어둡냐 어두운 거 해결해"): 1.4 에서 조명탄 없을 때 화면 평균 19.5/255, 65 % 가 거의
+        // 검정(주 공세 같은 자리 1초마다 측정). 후보 T1 1.4+들기 0.3 / T2 1.8+들기 0.2 / T3 2.0 비교 -> T2: 조명탄 없을 때 평균 41,
+        // 조명탄 아래 60, 하얗게 날아간 픽셀 0 %, 하늘은 어두운 남색 유지(T1 은 하늘까지 회색으로 떠 안개 낀 느낌, T3 은 어두운 곳이 그대로).
+        public static readonly Values Now = new Values { exposure = 1.8f, saturation = -60f, flareRange = 90f, fogLight = 0.7f, sky = 0.06f, shadowLift = 0.2f, shadowEnd = 0.3f };
         public static readonly Values Before = new Values { exposure = 1.8f, saturation = -32f, flareRange = 110f, fogLight = 1.5f, sky = 0.085f, shadowLift = 0f, shadowEnd = 0.2f };
 
         [MenuItem("FiveRivers/Setup/Night Flare 20261126")]

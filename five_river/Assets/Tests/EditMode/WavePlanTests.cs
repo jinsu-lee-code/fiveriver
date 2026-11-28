@@ -109,6 +109,30 @@ namespace FiveRivers.Tests
             Assert.IsTrue(plan.Done);
         }
 
+        // 2026-11-28 (사용자 지시 "얼마나 버텨야 하는지를 보여주고"): 남은 공세 표시가 읽는 값은 구간 완료 판정(Done)과 같은 기준이다
+        [Test]
+        public void HoldDisplayValues_FollowThePlan()
+        {
+            var plan = new WavePlan(new[] { 2, 2 }, new[] { 0f, 24f }, 9, 0f, joined: 1, startTime: 10f);
+            Assert.AreEqual(5, plan.Total, "합류한 정찰병까지");
+            Assert.AreEqual(5, plan.Left);
+            Assert.AreEqual(0, plan.CurrentWave);
+            Assert.AreEqual(10f, plan.StartTime);
+            Assert.IsTrue(plan.TrySpawn(10f));
+            Assert.IsTrue(plan.TrySpawn(10f));
+            Assert.AreEqual(5, plan.Left, "나왔어도 들판에 있으면 남은 적");
+            plan.OnEnemyGone(); plan.OnEnemyGone(); plan.OnEnemyGone();
+            Assert.AreEqual(2, plan.Left, "다음 물결 몫");
+            Assert.AreEqual(24f, plan.NextWaveAt);
+            Assert.IsTrue(plan.TrySpawn(34f));
+            Assert.AreEqual(1, plan.CurrentWave);
+            plan.StopSpawning();
+            Assert.AreEqual(1, plan.CurrentWave, "철수 명령 뒤에도 마지막 물결 번호");
+            plan.OnEnemyGone();
+            Assert.AreEqual(0, plan.Left);
+            Assert.IsTrue(plan.Done, "남은 적 0 = 구간 완료");
+        }
+
         [Test]
         public void Waves_ScoutsWhoJoined_CountTowardTheCap()
         {

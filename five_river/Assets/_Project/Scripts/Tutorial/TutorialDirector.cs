@@ -33,6 +33,7 @@ namespace FiveRivers.Tutorial
         TutorialTracker tracker;
         bool active; // 추적 중 (S1 또는 시간 초과 뒤 남은 힌트)
         bool manualReloadPending;
+        bool targetMarked; // 2026-11-29: 표적 자리 마커를 이 감독이 켰다
         int runToken;          // 늦게 끝난 대기가 다음 회차의 학습을 끝내지 않게
         Coroutine pendingGoal;
         // 2026-11-26 가시성: 배치 · 진행 표시 (TutorialPromptView)
@@ -132,6 +133,9 @@ namespace FiveRivers.Tutorial
             // 첫 안내는 분대장의 첫 대사를 들은 뒤에 띄운다 (TutorialConfig.promptDelay). 그동안 정체 시간도 세지 않는다.
             bool inTutorial = active && flow.Section == FlowSection.Tutorial && flow.SectionTime >= config.promptDelay;
             bool leftover = active && flow.Section != FlowSection.Tutorial && tracker != null && !tracker.Complete;
+            // 2026-11-29 (사용자 지시 "글이나 대사 없어도 이해가 되는 부분으로 구성해", 5분 시연판): 시연판은 조작 학습이 20초라
+            // 거의 모두에게 남은 조작 목록(글자)과 검은 표적 판자가 밤새 남는다. 시연판은 첫 교전(정찰)까지만 남긴다.
+            if (leftover && flow.IsShortCut && flow.Section != FlowSection.Scout) leftover = false;
             // The practice board stands 18 m in front of the trench. It stayed there for the whole night, a black
             // man-shaped board in the middle of the fighting (2026-11-15). It is kept only while it is needed: on the
             // title and in the tutorial, and afterwards while the shot at it is still owed.
@@ -147,6 +151,12 @@ namespace FiveRivers.Tutorial
             }
 
             CheckStepDone();
+            // 2026-11-29 (사용자 지시 "지점 위치 표시 해주고"): "표적을 맞힌다" 차례에는 참호 앞 표적 자리를 화면에 표시한다
+            // (마커는 다른 감독들과 함께 쓰므로 이 감독이 켠 것만 끈다)
+            bool markTarget = inTutorial && !tracker.Complete && tracker.Current == TutorialStep.ShootTarget
+                && target != null && target.gameObject.activeInHierarchy;
+            if (markTarget) { ObjectiveMarker.Set(target.transform.position); targetMarked = true; }
+            else if (targetMarked) { ObjectiveMarker.Clear(); targetMarked = false; }
             promptGroup.alpha = Mathf.MoveTowards(promptGroup.alpha, inTutorial && !tracker.Complete ? 1f : 0f, Time.unscaledDeltaTime * 4f);
             remainingGroup.alpha = Mathf.MoveTowards(remainingGroup.alpha, leftover ? 1f : 0f, Time.unscaledDeltaTime * 4f);
 

@@ -107,7 +107,9 @@ namespace FiveRivers.Tests
                 StringAssert.Contains("1950년 8월", text.introDate);
                 Assert.IsNotEmpty(text.introPlace);
                 Assert.IsNotEmpty(text.introContext);
-                foreach (var line in new[] { text.introLeaderWake, text.introLeaderPractice, text.holdTrenchLine })
+                // 2026-11-29: 이야기 대사 (왜 · 누구와 · 무엇을) 도 같은 조건
+                foreach (var line in new[] { text.introLeaderWake, text.introLeaderWhy, text.introLeaderPractice, text.holdTrenchLine,
+                             text.assaultParkToMansu, text.assaultMansuReply, text.regroupLeader, text.tankFrontWarn })
                 {
                     Assert.IsNotEmpty(line.speaker);
                     Assert.IsNotEmpty(line.text);

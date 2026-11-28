@@ -23,10 +23,14 @@ namespace FiveRivers.Combat
         WeaponSlot shown;
         float switchEnd;
         float hideAt;
+        float lastSprint = float.NegativeInfinity;
 
         public WeaponSlot Current { get; private set; } = WeaponSlot.M1;
         public bool Switching { get; private set; }
+        // 전차 구간 로켓 보급을 받았는가 (F 보충 · 로켓 전체 수). 2번 키로 드는 것과는 별개다.
         public bool BazookaUnlocked { get; private set; }
+        // 2026-11-29 (사용자 지시 "평소에도 2번 눌렀을 때 바주카로 전환은 할 수 있게 하되 ..."): 2번 키는 회차 내내 먹는다
+        public bool BazookaAvailable => true;
         public M1Rifle M1 => m1;
         public Bazooka Bazooka => bazooka;
         public bool Reloading => Current == WeaponSlot.M1 ? m1.Reloading : bazooka.Reloading;
@@ -51,8 +55,16 @@ namespace FiveRivers.Combat
         Transform rearSight;
         Renderer[] rearApertures = Array.Empty<Renderer>();
 
+        // 전차 보급 전에는 로켓이 적다 (config.bazookaPreTankRockets), 받은 뒤에는 전부
+        void ApplyRocketLimit()
+        {
+            bazooka.RocketLimit = BazookaUnlocked ? 0 : config.bazookaPreTankRockets;
+        }
+
         void Start()
         {
+            ApplyRocketLimit();
+            bazooka.ResetAmmo();
             ShowOnly(Current);
             peep = view.gameObject.AddComponent<PeepSightOverlay>();
             foreach (var t in m1.GetComponentsInChildren<Transform>(true))
@@ -98,7 +110,7 @@ namespace FiveRivers.Combat
             if (canAct && !Switching)
             {
                 if (controls.Weapon1.WasPressedThisFrame() && Current != WeaponSlot.M1) BeginSwitch(WeaponSlot.M1);
-                else if (controls.Weapon2.WasPressedThisFrame() && BazookaUnlocked && Current != WeaponSlot.Bazooka) BeginSwitch(WeaponSlot.Bazooka);
+                else if (controls.Weapon2.WasPressedThisFrame() && BazookaAvailable && Current != WeaponSlot.Bazooka) BeginSwitch(WeaponSlot.Bazooka);
             }
             if (Switching)
             {
@@ -109,6 +121,7 @@ namespace FiveRivers.Combat
                         // (ReturnToRifle) the bazooka is down and out of sight: now the ammunition and the poses go back
                         resetOnSwap = false;
                         m1.ResetAmmo();
+                        ApplyRocketLimit();
                         bazooka.ResetAmmo();
                         LoadoutReset?.Invoke();
                     }
@@ -127,6 +140,11 @@ namespace FiveRivers.Combat
             bool aim = canAct && !Switching && (controls.Aim.IsPressed() || DebugForceAim) && !player.Sprinting;
             player.Aiming = aim;
             bool weaponCanAct = canAct && !Switching;
+            // 2026-11-29 (사용자 지시 "달리는 중에 조준 안 하고 쏠 수 있는 문제"): 달리는 동안과 달리기를 끊고 총을 올리는 짧은 사이는 쏘지 못한다
+            if (player.Sprinting) lastSprint = Time.time;
+            bool locked = FireDiscipline.SprintBlocks(Time.time, lastSprint, player.Sprinting);
+            m1.TriggerLocked = locked;
+            bazooka.TriggerLocked = locked;
             if (Current == WeaponSlot.M1) m1.Tick(weaponCanAct, aim);
             else bazooka.Tick(weaponCanAct, aim);
             if (Switching && shown != Current)
@@ -174,6 +192,7 @@ namespace FiveRivers.Combat
         {
             if (BazookaUnlocked) return;
             BazookaUnlocked = true;
+            ApplyRocketLimit();
             bazooka.ResetAmmo();
             BazookaGiven?.Invoke();
         }
@@ -195,6 +214,7 @@ namespace FiveRivers.Combat
             resetOnSwap = false;
             BazookaUnlocked = bazookaUnlocked;
             m1.ResetAmmo();
+            ApplyRocketLimit();
             bazooka.ResetAmmo();
             Switching = false;
             Current = slot;

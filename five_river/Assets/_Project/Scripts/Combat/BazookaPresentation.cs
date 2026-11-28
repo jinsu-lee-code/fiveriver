@@ -29,6 +29,16 @@ namespace FiveRivers.Combat
         [SerializeField] Vector3 reloadPosition;
         [SerializeField] Vector3 reloadEuler = new Vector3(-9f, 54f, -12f);
         [SerializeField] float rocketLength = .45f;
+        // 2026-11-29 (사용자 지시 "탄 장전할 때 손이 바주카 뚫고 들어가는 부분도 고친 다음에"): 로켓을 든 왼손이 로켓과 함께 뒤 구멍
+        // 안 17 cm 까지 따라 들어가 나팔(뒤 보호 고리)과 관 벽을 뚫었다(실측: 장전 p 0.52~0.70, 새끼 62 mm · 엄지 48 mm, 관 속에
+        // 엄지가 보임). 손목은 뒤 구멍 면에서 이만큼 뒤에 멈추고 로켓만 손 안에서 미끄러져 들어간다.
+        [SerializeField, Min(0f)] float reloadHandStop = .11f;
+        // 밀어 넣은 뒤 손을 빼는 자리(뒤 구멍 기준). 전에는 구멍 면 7.7 cm 안쪽 · 나팔 바로 옆(축에서 17 cm)이라 나팔을 지나갔다.
+        [SerializeField] Vector3 reloadHandClear = new Vector3(-.25f, -.27f, -.16f);
+        // 손이 앞 손잡이로 돌아가기 시작하는 때(장전 진행 p). 전 .62 — 손을 다 빼기 전(.72)에 앞으로 당겨져 손가락 끝이 나팔을 스쳤다(32 mm).
+        [SerializeField, Range(.62f, .9f)] float reloadHandReturn = .74f;
+        // 앞 손잡이 ↔ 뒤 구멍을 오갈 때 손이 바깥(왼쪽 아래)으로 도는 폭(가운데에서 최대). 직선으로 오가면 방아쇠 뭉치 옆을 스쳤다(27~31 mm).
+        [SerializeField] Vector3 reloadHandSwing = new Vector3(-.10f, -.10f, 0f);
         [Header("A restrained shoulder impulse for a recoilless launcher")]
         [SerializeField, Min(.01f)] float attackSeconds = .025f;
         [SerializeField, Min(.05f)] float settleSeconds = .42f;
@@ -203,11 +213,12 @@ namespace FiveRivers.Combat
             rocketInHand.SetLocalPositionAndRotation(rocketPosition, Quaternion.Euler(13f * (1f - approach), 0f, 0f));
             rocketInHand.gameObject.SetActive(reloading && p >= .19f && !rocketInserted && p < .62f);
 
-            float reach = Ease(.06f, .22f, p) * (1f - Ease(.62f, .94f, p));
+            float reach = Ease(.06f, .22f, p) * (1f - Ease(reloadHandReturn, .94f, p));   // 2026-11-29 (사용자 지시 "탄 장전할 때 손이 바주카 뚫고 들어가는 부분"): 전 .62
             var carrying = rocketPosition + new Vector3(-.099f, -.064f, rocketLength * .35f);
-            var clear = seated + new Vector3(-.10f, -.135f, .065f);
+            carrying.z = Mathf.Min(carrying.z, mouth.z - reloadHandStop);   // 2026-11-29 (사용자 지시 "탄 장전할 때 손이 바주카 뚫고 들어가는 부분"): 손은 뒤 구멍 밖에 선다
+            var clear = mouth + reloadHandClear;                            // 2026-11-29 (같은 지시): 전 seated + (-.10, -.135, .065) — 나팔을 지나갔다
             var hand = Vector3.Lerp(carrying, clear, Ease(.59f, .72f, p));
-            leftGrip.localPosition = Vector3.Lerp(leftGripPosition, hand, reach);
+            leftGrip.localPosition = Vector3.Lerp(leftGripPosition, hand, reach) + reloadHandSwing * (4f * reach * (1f - reach));   // 2026-11-29 (같은 지시): 바깥으로 돌아서 오간다
             leftGrip.localRotation = Quaternion.Slerp(leftGripRotation, rocketGripRotation, reach);
             if (armsRoot == null && leftUpper != null)
                 for (var t = leftUpper; t != null && t != transform; t = t.parent) if (t.name == "Arms") armsRoot = t;

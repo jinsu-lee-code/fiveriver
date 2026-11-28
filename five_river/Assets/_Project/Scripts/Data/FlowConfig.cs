@@ -40,5 +40,11 @@ namespace FiveRivers.Data
         public float dawnCap;
         public float hillAssaultCap;
         public float resultCap;
+
+        // 2026-11-29 (사용자 지시 "방어구간 줄이고 … 스토리 몰입 위해 방어전 길이 줄이기"): 일반판 정찰 · 주 공세 상한.
+        // s2Cap · s3Cap 은 전시판 검산(BALANCE 1-2 T1~T7)이 함께 쓰므로 그대로 두고, 일반판만 이 값을 쓴다. 0 이하면 s2Cap · s3Cap.
+        [Header("일반판 정찰 · 주 공세 상한 (초) : BALANCE 1-6")]
+        public float expandedScoutCap = 45f;
+        public float expandedAssaultCap = 90f;
     }
 }

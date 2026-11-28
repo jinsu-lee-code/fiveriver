@@ -32,6 +32,33 @@ namespace FiveRivers.Core
         public int TankFailures { get; private set; }
         public double TankAttemptTime => clock.Elapsed - tankAttemptStart;
         public double TankAttemptLimit => TankFailures == 0 ? tank.attempt1 : tank.attempt2;
+        public int TankHitsToStop => tank.hitsToStop;
+
+        // 2026-11-28 (사용자 지시 "얼마나 버텨야 하는지를 보여주고"): 다음 규칙 시각(구간 상한 · 전차 시도 제한 · 강제 전환 중
+        // 가장 이른 것)까지 남은 회차 시계 초. 연출 · 일시정지 중에는 시계와 함께 멈춘다. 화면의 남은 시간은 이 값만 쓴다
+        // (진행 규칙과 다른 타이머를 따로 두지 않는다). 걸릴 규칙이 없으면 무한대.
+        public double TimeToNextBoundary
+        {
+            get
+            {
+                if (!IsRunning) return double.PositiveInfinity;
+                NextBoundary(out double at);
+                return Math.Max(0d, at - clock.Elapsed);
+            }
+        }
+
+        // 2026-11-29 (사용자 지시 "방어구간 줄이고 … 스토리 몰입 위해 방어전 길이 줄이기"): 정찰 · 주 공세 상한. 일반판은
+        // 전용 값(FlowConfig.expandedScoutCap · expandedAssaultCap), 전시판은 종전 s2Cap · s3Cap (BALANCE 1-2 검산 그대로).
+        // 화면의 남은 시간 막대(HoldTimerDisplay)도 이 값을 쓴다.
+        public float ScoutCap => IsShortCut ? DemoCut.ScoutCap : IsExpanded && config.expandedScoutCap > 0f ? config.expandedScoutCap : config.s2Cap;
+        public float AssaultCap => IsShortCut ? DemoCut.AssaultCap : IsExpanded && config.expandedAssaultCap > 0f ? config.expandedAssaultCap : config.s3Cap;
+        // 2026-11-29 (사용자 지시 "5분판으로 따로 하나 만들고"): 5분 시연판(DemoCut). 일반판(확장 흐름)에서만 켜진다.
+        public bool IsShortCut => IsExpanded && DemoCut.Active;
+        public float TutorialCap => IsShortCut ? DemoCut.TutorialCap : config.s1Cap;
+        public float RegroupCap => IsShortCut ? DemoCut.RegroupCap : config.regroupCap;
+        public float WestAssaultCap => IsShortCut ? DemoCut.WestAssaultCap : config.westAssaultCap;
+        // 시연판은 서쪽 공세 뒤 정적 구간을 건너뛰고 바로 전차로 간다
+        FlowSection AfterWestAssault => IsShortCut ? FlowSection.Tank : FlowSection.Silence;
 
         public FlowSection Section { get; private set; } = FlowSection.Title;
         public bool IsExpanded => !config.legacyExhibitMode;
@@ -131,7 +158,7 @@ namespace FiveRivers.Core
                 case FlowSection.Scout: Enter(FlowSection.Assault, TransitionReason.GoalMet); break;
                 case FlowSection.Assault: Enter(AfterAssault, TransitionReason.GoalMet); break;
                 case FlowSection.Regroup: Enter(FlowSection.WestAssault, TransitionReason.GoalMet); break;
-                case FlowSection.WestAssault: Enter(FlowSection.Silence, TransitionReason.GoalMet); break;
+                case FlowSection.WestAssault: Enter(AfterWestAssault, TransitionReason.GoalMet); break;
                 case FlowSection.HillAssault: Enter(FlowSection.Dawn, TransitionReason.GoalMet); break;
                 case FlowSection.Dawn when IsExpanded: Enter(FlowSection.Result, TransitionReason.GoalMet); break;
                 case FlowSection.Result when IsExpanded: Enter(FlowSection.Title, TransitionReason.GoalMet); break;
@@ -254,9 +281,9 @@ namespace FiveRivers.Core
         {
             switch (Section)
             {
-                case FlowSection.Tutorial: return sectionStart + config.s1Cap;
-                case FlowSection.Scout: return sectionStart + config.s2Cap;
-                case FlowSection.Assault: return sectionStart + config.s3Cap;
+                case FlowSection.Tutorial: return sectionStart + TutorialCap;
+                case FlowSection.Scout: return sectionStart + ScoutCap;
+                case FlowSection.Assault: return sectionStart + AssaultCap;
                 case FlowSection.Silence:
                     if (forcedSilence) return sectionStart + config.forcedSilence;
                     double end = sectionStart + config.s4Max;
@@ -267,8 +294,8 @@ namespace FiveRivers.Core
                 case FlowSection.Dawn when !IsExpanded: return sectionStart + config.dawnDuration;
                 case FlowSection.Result when !IsExpanded: return sectionStart + config.resultDuration;
                 // 확장 흐름의 행동 구간은 장면 사건이 끝내 오지 않을 때만 안전 상한으로 넘어간다.
-                case FlowSection.Regroup when IsExpanded: return sectionStart + config.regroupCap;
-                case FlowSection.WestAssault when IsExpanded: return sectionStart + config.westAssaultCap;
+                case FlowSection.Regroup when IsExpanded: return sectionStart + RegroupCap;
+                case FlowSection.WestAssault when IsExpanded: return sectionStart + WestAssaultCap;
                 case FlowSection.Dawn: return sectionStart + config.dawnCap;
                 case FlowSection.HillAssault when IsExpanded: return sectionStart + config.hillAssaultCap;
                 case FlowSection.Result: return sectionStart + config.resultCap;
@@ -345,7 +372,7 @@ namespace FiveRivers.Core
                     break;
                 case FlowSection.WestAssault:
                     EnemiesRetreatRequested?.Invoke();
-                    Enter(FlowSection.Silence, TransitionReason.SectionCap);
+                    Enter(AfterWestAssault, TransitionReason.SectionCap);
                     break;
                 case FlowSection.HillAssault:
                     EnemiesRetreatRequested?.Invoke();

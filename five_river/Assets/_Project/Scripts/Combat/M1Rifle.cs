@@ -54,6 +54,9 @@ namespace FiveRivers.Combat
         public event Action ClipInserted;
         public event Action<Collider> HitSomething;
 
+        // 2026-11-29 (사용자 지시 "달리는 중에 조준 안 하고 쏠 수 있는 문제"): WeaponHolder가 달리는 중 · 달리기를 끊은 직후에 건다
+        public bool TriggerLocked { get; set; }
+
         void Awake()
         {
             Magazine = new M1Magazine(config.m1ClipSize, config.m1StartReserve, config.m1MaxReserve);
@@ -86,8 +89,13 @@ namespace FiveRivers.Combat
 
             var controls = player.Controls;
             if (controls.Reload.WasPressedThisFrame()) TryReload();
-            else if (controls.Fire.WasPressedThisFrame() && Time.time >= nextFire)
+            else if ((controls.Fire.WasPressedThisFrame() || (Time.time < queuedFireUntil && !TriggerLocked && controls.Fire.IsPressed())) && Time.time >= nextFire)
             {
+                // 2026-11-29 (최종 검수): 달리기를 멈춘 직후 총이 올라오는 동안 누른 사격은 버리지 않고, 누르고 있으면 총이 올라오는 순간 나간다
+                if (TriggerLocked) { queuedFireUntil = Time.time + FireDiscipline.SprintRaiseDelay + 0.05f; return; }
+                queuedFireUntil = 0f;
+                // 달리는 중 · 아군을 겨눔 · 아군과 대화 중에는 쏘지 않는다 (탄도 소모 없음)
+                if (FireDiscipline.HoldFire(view.transform, config.m1Range, hitMask & FiveRivers.Core.WorldQuery.All, player.transform)) return;
                 if (Magazine.CanFire) Shoot(aimBlend > 0.5f);
                 else
                 {
@@ -96,6 +104,8 @@ namespace FiveRivers.Combat
                 }
             }
         }
+
+        float queuedFireUntil;
 
         void Shoot(bool aimed)
         {

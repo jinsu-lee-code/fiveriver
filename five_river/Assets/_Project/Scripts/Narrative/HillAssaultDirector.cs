@@ -118,6 +118,7 @@ namespace FiveRivers.Narrative
         void ResetAssault()
         {
             started = false;
+            if (markerOwned) { ObjectiveMarker.Clear(); markerOwned = false; }
             pendingDefenders.Clear();
             nextSpawnAttempt = 0f;
             stage = Stage.Exit;
@@ -145,6 +146,11 @@ namespace FiveRivers.Narrative
         {
             var flow = director.Flow;
             if (!flow.IsExpanded || flow.Paused) return;
+            // 2026-11-28 (사용자 지시 "객관적으로 바위에 위치 안내 해주는 것"): 이 연출 구간이 아니면 화면 마커를 내린다.
+            if (flow.Section != FlowSection.HillAssault && flow.Section != FlowSection.Dawn)
+            {
+                if (markerOwned) { ObjectiveMarker.Clear(); markerOwned = false; }
+            }
             if (flow.Section == FlowSection.Dawn)
             {
                 UpdateArrival(flow);
@@ -181,15 +187,19 @@ namespace FiveRivers.Narrative
             {
                 // Reaching the top boulder captures the crest and brings the dawn; a last defender does not block it.
                 if (Distance(goal) <= SummitReach) flow.ReportGoalMet(FlowSection.HillAssault);
-                else ShowGuide(cueText, Guide(cueText, goal));
+                else ShowGuide(cueText, Guide(cueText, goal), goal);
                 return;
             }
             if (remaining != 0 || Distance(goal) > (stage == Stage.Exit ? 4f : 5.5f))
             {
-                ShowGuide(cueText, Guide(cueText, goal));
+                ShowGuide(cueText, Guide(cueText, goal), goal);
                 return;
             }
             stage++;
+            // 2026-11-29 (사용자 지시 "글이나 대사 없어도 이해가 되는 부분으로 구성해", 5분 시연판): 처음 하는 사람 시선 평가에서
+            // 능선 → 정상 사이 약 40초가 적도 사건도 없는 빈 걷기였다. 시연판은 능선 단계를 건너뛰어 위 비탈을 정리하면 바로
+            // 정상 단계로 — 정상의 마지막 수비병이 걷는 동안 나타난다.
+            if (stage == Stage.Ridge && flow.IsShortCut) stage = Stage.Summit;
             defenders.Clear();
             switch (stage)
             {
@@ -239,11 +249,12 @@ namespace FiveRivers.Narrative
                     TickClimber();
                     bool near = Distance(climber.position) <= MeetDistance;
                     string key = near ? copy.meetTaeSeok : copy.findTaeSeok;
-                    ShowGuide(key, near ? key : Guide(key, climber.position));
+                    ShowGuide(key, near ? key : Guide(key, climber.position), climber.position);
                     if (near && player.Gate.CanAct && player.Controls.Resupply.WasPressedThisFrame())
                     {
                         StopClimber();
                         objective.Hide();
+                        if (markerOwned) { ObjectiveMarker.Clear(); markerOwned = false; }
                         lastGuideKey = lastGuideText = null;
                         subtitles.Say(copy.taeSeokMeets);
                         nextLineAt = Time.time + copy.taeSeokMeets.duration + .3f;
@@ -263,6 +274,7 @@ namespace FiveRivers.Narrative
                     // (RiverHint20261125); everyone turns to it; the second line says they will cross it the other way.
                     subtitles.Say(copy.parkRiverSeen);
                     river = RiverPoint();
+                    AllySignals.Signal(AllySignals.Park, ArmSignalKind.Direction, river);   // 2026-11-29 (사용자 지시 "손짓 애니메이션도 만들어서 넣어"): 박용팔이 "저 강"을 말하며 낙동강 쪽을 가리킨다
                     riverLookUntil = Time.time + RiverLookSeconds;
                     allies.Hold(river);   // the squad turns from the newcomer to the river
                     nextLineAt = Time.time + copy.parkRiverSeen.duration + .4f;
@@ -488,8 +500,12 @@ namespace FiveRivers.Narrative
         // The objective sound and entrance play only when the objective itself changes; live direction
         // and distance updates replace the text silently.
         string lastGuideKey, lastGuideText;
-        void ShowGuide(string key, string text)
+        bool markerOwned; // 이 연출이 화면 마커를 켜 두었는가 (다른 연출의 마커를 끄지 않기 위해)
+        void ShowGuide(string key, string text, Vector3? markerPoint = null)
         {
+            // 2026-11-28 (사용자 지시 "객관적으로 바위에 위치 안내 해주는 것"): 안내 문구와 같은 목표 위치를 화면에도 표시
+            if (markerPoint.HasValue) { ObjectiveMarker.Set(markerPoint.Value); markerOwned = true; }
+            else if (markerOwned) { ObjectiveMarker.Clear(); markerOwned = false; }
             if (key != lastGuideKey || objective.Current != lastGuideText) objective.Show(text, true);
             else objective.UpdateText(text, true);
             lastGuideKey = key;

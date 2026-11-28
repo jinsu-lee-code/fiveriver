@@ -23,8 +23,11 @@ namespace FiveRivers.Combat
             foreach (var ps in effect.GetComponentsInChildren<ParticleSystem>(true))
             {
                 var shape = ps.shape;
+                // the effect assets may still carry the old shell shapes (obsolete names, same values): read only
+#pragma warning disable CS0618
                 if (shape.enabled && (shape.shapeType == ParticleSystemShapeType.Sphere || shape.shapeType == ParticleSystemShapeType.Hemisphere
                     || shape.shapeType == ParticleSystemShapeType.SphereShell || shape.shapeType == ParticleSystemShapeType.HemisphereShell))
+#pragma warning restore CS0618
                 {
                     shape.shapeType = ParticleSystemShapeType.Cone;
                     shape.angle = ConeAngle;

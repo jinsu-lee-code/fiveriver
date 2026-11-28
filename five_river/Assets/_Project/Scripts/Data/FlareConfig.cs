@@ -27,5 +27,10 @@ namespace FiveRivers.Data
         // 주 공세 조명탄 첫 연출 컷의 가까운 장면 (2026-11-27): 조명탄 바로 아래라 땅이 하얗게 날아가지 않게, 그 순간 밤 노출에서
         // 이만큼(스톱) 낮춘다. 노출만 바꾸고 밤 채도 · 대비는 그대로 둔다(전에는 모두 기본값으로 덮여 풀이 진한 초록이 됐다). BALANCE.md 2-5번.
         [Range(0f, 3f)] public float revealCloseStopsDown = 0.6f;
+
+        // 2026-11-29 (사용자 지시 "조명탄이 터졌을 때 각 모델들마다 그림자를 넣어서 살아있는 사람이라는 느낌이 강하게"):
+        // 조명탄 빛만의 그림자 치우침. 파이프라인 기본(깊이 0.1 · 법선 0.5)은 사람처럼 가는 몸의 그림자를 깎아 먹어 발밑에 거의 남지 않았다.
+        [Range(0f, 1f)] public float shadowDepthBias = 0.02f;
+        [Range(0f, 1f)] public float shadowNormalBias = 0.1f;
     }
 }

@@ -21,6 +21,7 @@ namespace FiveRivers.Combat
             this.maxActive = maxActive;
             this.interval = interval;
             this.startTime = startTime;
+            Total = total + joined;
             Remaining = total;
             Active = joined;
             nextSpawn = startTime;
@@ -43,6 +44,14 @@ namespace FiveRivers.Combat
         // the wave of the man the last TrySpawn let out (0 without waves)
         public int SpawnWave { get; private set; }
         public int WaveCount => waveCounts != null ? waveCounts.Length : 1;
+
+        // 2026-11-28 (사용자 지시 "얼마나 버텨야 하는지를 보여주고"): 왼쪽 위 남은 공세 표시(UI/HoldTimerDisplay)가 읽는 값.
+        // Total: 이 공세에 맞서는 전체(합류한 정찰병 포함). Left: 아직 나오지 않았거나 들판에 남은 적 — Done 과 같은 기준.
+        public int Total { get; }
+        public int Left => Remaining + Active;
+        public float StartTime => startTime;
+        // 지금 나오고 있는(또는 마지막으로 나온) 물결 0부터. 물결이 없으면 0
+        public int CurrentWave => waveCounts == null || wave < 0 ? 0 : wave >= waveCounts.Length ? waveCounts.Length - 1 : wave;
 
         // when the next wave may start (seconds from the start of the assault), or -1 when none is waiting
         public float NextWaveAt

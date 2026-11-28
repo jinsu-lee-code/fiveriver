@@ -121,5 +121,26 @@ namespace FiveRivers.Tests
             var moved = ArmBulk.Apply(new[] { Vector3.zero }, new[] { On(1) }, Names, binds, BazookaArmBulk.DefaultPad(), 1f, .4f, .6f, out _);
             Assert.IsNull(moved);
         }
+
+        // 2026-11-29 (사용자 지시 "바주카 손도 너무 굵고"): 걷은 소매의 맨살 아래팔에는 긴 소매용 두께를 더하지 않는다
+        [Test]
+        public void RolledSleeve_BareForearmIsNotPaddedLikeCloth_AndTheWristIsLeftAlone()
+        {
+            var cloth = BazookaArmBulk.DefaultPad();
+            var bare = BazookaArmBulk.DefaultRolledPad();
+            Vector3 elbow = Vector3.zero, wrist = new Vector3(0f, 0f, .2f);
+            var mid = new Vector3(.0357f, 0f, .1f);        // t .5, 둘레 22.4 cm
+            float clothMid = Radius(ArmBulk.Pad(mid, elbow, wrist, 0f, cloth, 1f, .4f, .6f));
+            float bareMid = Radius(ArmBulk.Pad(mid, elbow, wrist, 0f, bare, 1f, .4f, .6f));
+            Assert.Less(bareMid * 2f * Mathf.PI, .245f, "가운데 둘레는 사람 아래팔(약 25 cm, 메시 단위)보다 굵지 않다");
+            Assert.Greater(clothMid * 2f * Mathf.PI, .29f, "긴 소매용은 29 cm 를 넘었다");
+            foreach (float t in new[] { .86f, .95f, 1f, 1.1f })
+            {
+                var v = new Vector3(.024f, 0f, .2f * t);
+                Assert.AreEqual(v, ArmBulk.Pad(v, elbow, wrist, 0f, bare, 1f, .4f, .6f), "손목 쪽(t " + t + ")은 원본 그대로");
+            }
+            var band = new Vector3(.05f, 0f, .2f * .1f);   // 접힌 띠 (f 0.14 까지)
+            Assert.AreEqual(band, ArmBulk.Pad(band, elbow, wrist, 0f, bare, 1f, .4f, .6f));
+        }
     }
 }

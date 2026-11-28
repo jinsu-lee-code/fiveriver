@@ -57,8 +57,6 @@ namespace FiveRivers.Combat
         float destroyedSwapAt = -1f;
         State state = State.Hidden;
         float nextFire;
-        bool openedFire;
-        float sightWaitUntil = -1f;
         float nextAllyBlast;
         int allyBlastsLeft;
         float approachElapsed;
@@ -85,6 +83,10 @@ namespace FiveRivers.Combat
         public bool IsStopped => state == State.Stopped;
         public bool IsMoving => state == State.Approach;
         public bool Visible => state != State.Hidden;
+        // 2026-11-29 (사용자 지시 "탱크 맞출 때 헷갈리지 않게 하기"): 읽기 전용. 옆면 안내(TankTargetHint)가 실제 판정과 같은 값을 쓰도록 연다.
+        public float SideAngle => config.sideAngle;
+        public int HitsToStop => config.hitsToStop;
+        public Transform BodyTransform => body;
 
         public event Action Ricocheted;
         public event Action<int> SideHit;
@@ -184,8 +186,6 @@ namespace FiveRivers.Combat
             smoke.SetActive(false);
             fire.SetActive(false);
             for (int i = 0; i < bodyRenderers.Length; i++) bodyRenderers[i].sharedMaterial = normalMaterials[i];
-            openedFire = false;
-            sightWaitUntil = -1f;
             // a full interval before the first shot (it was 0.6 of one, 5.4 s): from getting control back he needs
             // about 6 s to reach the trench end, change to the bazooka and aim, so the first shell, which kills about
             // every other time, always came before he could fire (played through by hand, 2026-11-17 night)
@@ -268,7 +268,6 @@ namespace FiveRivers.Combat
             if (mayFire && Time.time >= nextFire)
             {
                 // 2026-11-24: 시선이 막혀 있어도 기다리지 않는다. 쏘는 순간 노출 여부로 조준이 정해진다 (FireCannon).
-                openedFire = true;
                 nextFire = Time.time + config.fireInterval;
                 FireCannon();
                 warning.Fired();
@@ -441,8 +440,6 @@ namespace FiveRivers.Combat
             var heading = Vector3.ProjectOnPlane(body.forward, Vector3.up);
             bool turned = Vector3.Angle(heading, holdHeading) < 2f;
             state = along >= 1f && turned ? State.Holding : State.Approach;
-            openedFire = false;
-            sightWaitUntil = -1f;
             // a full interval before the first shot (it was 0.6 of one, 5.4 s): from getting control back he needs
             // about 6 s to reach the trench end, change to the bazooka and aim, so the first shell, which kills about
             // every other time, always came before he could fire (played through by hand, 2026-11-17 night)

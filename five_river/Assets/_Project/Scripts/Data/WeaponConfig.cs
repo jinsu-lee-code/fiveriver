@@ -42,6 +42,10 @@ namespace FiveRivers.Data
         public float rocketLifetime;
         public float rocketBlastRadius;
         public float rocketBlastDamage;
+        // 2026-11-29 (사용자 지시 "평소에도 2번 눌렀을 때 바주카로 전환은 할 수 있게 하되 그걸로 영웅적인 다 때려 부수고 다닌다는 아니게 해주고")
+        [Tooltip("전차 구간 전에 쓸 수 있는 로켓 전체 수(장전 1발 포함). 0이면 제한 없음(=bazookaRockets). 전차 구간에 들어가면 bazookaRockets로 보충")] public int bazookaPreTankRockets;
+        [Tooltip("보병에게 로켓이 치명적인 폭발 반경(m). 0이면 rocketBlastRadius. 전차 · 구조물 판정은 rocketBlastRadius 그대로")] public float rocketInfantryRadius;
+        [Tooltip("로켓 한 발이 쓰러뜨리는 보병의 최대 수(터진 곳에서 가까운 순). 0이면 제한 없음")] public int rocketInfantryMaxVictims;
 
         [Header("보충 (F)")]
         public float resupplyDistance;

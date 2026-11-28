@@ -87,9 +87,20 @@ namespace FiveRivers.Tests
             int sum = 0; foreach (var n in main.waveCounts) sum += n;
             Assert.AreEqual(sum, main.total);
             for (int i = 1; i < main.waveSides.Length; i++) Assert.AreNotEqual(main.waveSides[i - 1], main.waveSides[i], "물결마다 방향이 다르다");
-            // the last wave comes late enough that even a quick player is in the assault for a minute
-            Assert.GreaterOrEqual(main.waveStarts[main.waveStarts.Length - 1], 45f);
-            Assert.LessOrEqual(main.waveStarts[main.waveStarts.Length - 1], c != null ? 90f : 90f, "상한 150초 안에 마지막 물결이 와서 싸울 시간이 있다");
+            // the last wave comes late enough that even a quick player is in the assault for most of a minute.
+            // 2026-11-29 (사용자 지시 "방어구간 줄이고 … 스토리 몰입 위해 방어전 길이 줄이기"): 물결 0 · 24 · 48 → 0 · 20 · 40초,
+            // 하한 45 → 35초 (마지막 물결이 들판을 건너는 10초 남짓을 더해 빠른 플레이어도 45초 넘게 공세 안에 있다).
+            float last = main.waveStarts[main.waveStarts.Length - 1];
+            Assert.GreaterOrEqual(last, 35f);
+            var flowConfig = AssetDatabase.LoadAssetAtPath<FlowConfig>("Assets/_Project/Data/FlowConfig.asset");
+            Assert.IsNotNull(flowConfig);
+            Assert.LessOrEqual(last + 40f, flowConfig.expandedAssaultCap, "일반판 주 공세 상한 안에 마지막 물결이 와서 40초 싸울 시간이 있다");
+            // waves keep the flare rhythm: each comes out in the dark and the next flare lights it (FlareConfig)
+            var flare = AssetDatabase.LoadAssetAtPath<FlareConfig>("Assets/_Project/Data/FlareConfig.asset");
+            Assert.IsNotNull(flare);
+            for (int i = 1; i < main.waveStarts.Length; i++)
+                Assert.AreEqual(main.waveStarts[i] - main.waveStarts[i - 1], flare.assaultInterval, 0.01f, "물결 간격 = 조명탄 간격");
+            Assert.Greater(flare.assaultInterval - flare.burnTime - flare.fadeTime, 2f, "조명탄 사이 어둠(이동 · 보충)이 남는다");
             Assert.IsFalse(EnemyDensity.For(FlowSection.Assault, false, c).HasWaves, "전시용 짧은 흐름은 그대로");
             Assert.IsFalse(EnemyDensity.For(FlowSection.WestAssault, true, c).HasWaves, "서쪽 공세는 그대로");
         }

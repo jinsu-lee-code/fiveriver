@@ -20,9 +20,9 @@
 |---|---|---|---|
 | S1 `Tutorial` | 시점 · 이동 · 자세 · 표적 명중 · 재장전 | `s1Cap` 105초 | — |
 | S2 `Scout` | 정찰병 처치 또는 후퇴 | `s2Cap` 60초 | CP1 첫 교전 |
-| S3 `Assault` | 주 공세 처치 · 잔여 철수 | `s3Cap` 150초 (적 철수) | CP2 주 공세 |
-| `Regroup` | 탄약 보충 + 참호 왼쪽 끝 최만수와 대화 | `regroupCap` 90초 (11-13 지스타용 180→90) | — |
-| `WestAssault` | 서쪽 비탈 공세 처치 | `westAssaultCap` 120초 (11-13 240→120) (적 철수) | 서쪽 공세 |
+| S3 `Assault` | 주 공세 처치 · 잔여 철수 | `s3Cap` 150초 (적 철수). 일반판은 `expandedAssaultCap` **90초** (2026-11-29, 정찰은 `expandedScoutCap` 45초, BALANCE 1-6) | CP2 주 공세 |
+| `Regroup` | 탄약 보충 + 참호 왼쪽 끝 최만수와 대화 | `regroupCap` 90초 (11-13 지스타용 180→90) → 2026-11-28 **60초** (사용자 지시 "좀 더 급박한 설계로", 남은 시간을 화면에 표시, BALANCE 1-5) | — |
+| `WestAssault` | 서쪽 비탈 공세 처치 | `westAssaultCap` 60초 (11-13 240→120, 11-29 120→60) (적 철수) | 서쪽 공세 |
 | S4 `Silence` | 박용팔 호출 · 부재 연출 (최소 `s4Min` 20초) | `s4Max` 40초 | — |
 | S5 `Tank` | 바주카 측면 유효 명중 2회 | `s5Cap` 140초 · 2회 실패 → `AllySupport` 5초 | CP3 전차 |
 | `HillAssault` | 오른쪽 참호 끝 → 첫 엄폐물 → 두 번째 엄폐선 → 오른쪽 능선 → **정상 맨 위 바위 3.5m 안 도착** (`HillAssaultDirector`) | `hillAssaultCap` 300초 (11-13 480→300) (적 철수) | 고지 탈환 |

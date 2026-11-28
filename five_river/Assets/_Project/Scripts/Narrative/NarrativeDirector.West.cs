@@ -40,6 +40,10 @@ namespace FiveRivers.Narrative
         void OnWestSectionChanged(FlowTransition transition)
         {
             StopWestBeat();
+            StopRegroupCalls();
+            // 2026-11-28: a regroup ended by its time cap (90 -> 60 s) stopped his talk mid-line and his head stayed turned
+            // to the player through the western assault
+            if (mansu != null) mansu.TalkTo(null);
             ParkToPost(); // before his own section handler or the hill assault reads where he stands
             if (transition.To == FlowSection.Title || transition.To == FlowSection.Tutorial)
             {
@@ -53,7 +57,13 @@ namespace FiveRivers.Narrative
                 case FlowSection.Regroup:
                     ResolveWestActors();
                     resupplied = false;
+                    mansuSpeaking = false;
                     objective.Show(text.objectiveRegroupSupply);
+                    // 2026-11-29 (사용자 지시 "스토리가 있는지 안 느껴지는 부분을 고쳐놓기"): the main assault used to end
+                    // without a word in the general run (the "they are pulling back" line is the exhibit run's silence).
+                    // One line of narration for the turn of the night, then the squad leader.
+                    subtitles.Say(text.regroupNarration);
+                    subtitles.Say(text.regroupLeader);
                     westBeat = StartCoroutine(RegroupDialogue());
                     break;
                 case FlowSection.WestAssault:
@@ -111,6 +121,10 @@ namespace FiveRivers.Narrative
             if (squadLeader == null)
                 foreach (var ally in FindObjectsByType<AllyCombatant>(FindObjectsSortMode.None))
                     if (ally.gameObject.name == SquadLeaderName) squadLeader = ally;
+            // 2026-11-29 (사용자 지시 "손짓 애니메이션도 만들어서 넣어"): "탄부터 채워라"와 함께 손짓으로도 부른다
+            if (section == FlowSection.Regroup && director.Flow.IsExpanded && regroupCalls == null
+                && line.text == text.regroupLeader.text)
+                regroupCalls = StartCoroutine(RegroupCalls());
             if (squadLeader == null || !squadLeader.isActiveAndEnabled || squadLeader.Engaged || squadLeader.Advancing) return;
             if (leaderTurn != null) StopCoroutine(leaderTurn);
             leaderTurn = StartCoroutine(LeaderSpeaks(Mathf.Max(1.2f, line.duration)));
@@ -136,6 +150,74 @@ namespace FiveRivers.Narrative
             StopCoroutine(leaderTurn);
             leaderTurn = null;
             if (squadLeader != null) squadLeader.TalkTo(null);   // (2026-11-25: his body no longer turns, only his head)
+        }
+
+        // ---- 재정비: 글 없이도 어디로 갈지 알게 손짓으로 부른다 ----
+        // 2026-11-29 (사용자 지시 "손짓 애니메이션도 만들어서 넣어" · "글이나 대사 없어도 이해가 되는 부분으로 구성해"):
+        // 분대장이 "탄부터 채워라"를 말할 때 플레이어를 보고 수신호를 한다. 탄약 상자가 그의 곁(CrateBesideLeader 안)에
+        // 있으면 "이리 와"(JoinMe), 떨어져 있으면 상자 쪽을 가리킨다(Direction). 플레이어가 아직 멀면(RegroupCallBeyond)
+        // RegroupCallEvery초 뒤 다시 한다. 보급을 마친 뒤에는 최만수가 직접 "이리 와"를 한다. 모두 합쳐 RegroupCallsMost번까지.
+        public static float RegroupCallAfter = 0.5f, RegroupCallEvery = 7f, RegroupCallBeyond = 6f, CrateBesideLeader = 5f, MansuCallBeyond = 2f;
+        public static int RegroupCallsMost = 3;
+        Coroutine regroupCalls;
+        bool mansuSpeaking;
+
+        IEnumerator RegroupCalls()
+        {
+            int calls = 0;
+            float wait = RegroupCallAfter;
+            while (calls < RegroupCallsMost)
+            {
+                for (float t = 0f; t < wait; t += Time.deltaTime) yield return null;
+                if (director.Flow.Section != FlowSection.Regroup || westBeat == null || mansuSpeaking) break;
+                wait = 1f;   // 지금은 할 수 없거나 할 필요가 없다: 조금 뒤 다시 본다
+                if (director.Flow.Paused || CutsceneRig.Running > 0 || !player.Gate.CanAct) continue;
+                var pivot = player.CameraPivot;
+                var from = player.transform.position;
+                bool called = false;
+                if (!resupplied)
+                {
+                    if (squadLeader == null) continue;
+                    var crate = NearestCrate();
+                    if (!crate.HasValue) called = calls == 0 && squadLeader.Signal(ArmSignalKind.JoinMe, pivot.position, pivot);
+                    else if (calls == 0 || Vector3.Distance(from, crate.Value) > RegroupCallBeyond)
+                        called = Vector3.Distance(squadLeader.transform.position, crate.Value) <= CrateBesideLeader
+                            ? squadLeader.Signal(ArmSignalKind.JoinMe, pivot.position, pivot)
+                            : squadLeader.Signal(ArmSignalKind.Direction, crate.Value, pivot);
+                }
+                else if (mansu != null && mansu.isActiveAndEnabled
+                    && Vector3.Distance(from, mansu.transform.position) > mansuTalkDistance + MansuCallBeyond)
+                    called = mansu.Signal(ArmSignalKind.JoinMe, pivot.position, pivot);
+                if (called) { calls++; wait = RegroupCallEvery; }
+            }
+            regroupCalls = null;
+        }
+
+        void StopRegroupCalls()
+        {
+            if (regroupCalls == null) return;
+            StopCoroutine(regroupCalls);
+            regroupCalls = null;
+        }
+
+        // ---- 서쪽 공세: "서쪽이다" 하고 외치는 박용팔이 그쪽을 가리킨다 ----
+        // 2026-11-29 (같은 지시): 적이 나오는 서쪽 끝(EnemyDirector.BeginWest와 같은 곳: x가 가장 작은 적 출발점)을
+        // 방향 수신호로 가리킨다. 박용팔이 못 하면 플레이어 가까이, 시야 앞의 아군이 한다.
+        public static float WestPointAfter = 0.7f, SignalNearPlayer = 14f;
+        Coroutine westPoint;
+
+        IEnumerator PointWest()
+        {
+            for (float t = 0f; t < WestPointAfter; t += Time.deltaTime) yield return null;
+            westPoint = null;
+            if (director.Flow.Section != FlowSection.WestAssault || director.Flow.Paused || CutsceneRig.Running > 0) yield break;
+            if (points == null || points.enemySpawns == null) yield break;
+            Transform west = null;
+            foreach (var spawn in points.enemySpawns)
+                if (spawn != null && (west == null || spawn.position.x < west.position.x)) west = spawn;
+            if (west == null) yield break;
+            if (!AllySignals.Signal(AllySignals.Park, ArmSignalKind.Direction, west.position))
+                AllySignals.SignalNearest(player.transform.position, SignalNearPlayer, ArmSignalKind.Direction, west.position, null, player.CameraPivot);
         }
 
         // ---- the silence after he was seen to fall (2026-11-18) ----
@@ -214,6 +296,7 @@ namespace FiveRivers.Narrative
             // 2026-11-18: he asked the favour with his back to the man he was asking, still facing the field. While he
             // speaks he looks round at the player. 2026-11-25 (사용자 지시 "나랑 이야기할때 고개만 돌아가게 해"): only his
             // head turns (AllyCombatant.TalkTo); his body and the shouldered rifle stay on the field, the muzzle off the player.
+            mansuSpeaking = true;   // 2026-11-29: 그를 부르던 손짓(RegroupCalls)은 여기서 끝난다
             if (mansu != null) mansu.TalkTo(player.CameraPivot);
             while (subtitles.Speaking || director.Flow.Paused) yield return null;
             if (mansu != null) mansu.TalkTo(null);
@@ -223,6 +306,7 @@ namespace FiveRivers.Narrative
 
         void OnWestRetry(FlowCheckpoint checkpoint)
         {
+            StopRegroupCalls();
             ParkToPost();
             if (checkpoint == FlowCheckpoint.WestAssault) StartWestBeat();
         }
@@ -234,6 +318,7 @@ namespace FiveRivers.Narrative
             objective.Show(text.objectiveWest);
             subtitles.Say(text.westWarning);
             westBeat = StartCoroutine(WestAssaultBeat());
+            westPoint = StartCoroutine(PointWest());   // 2026-11-29: 외치면서 서쪽을 가리킨다
         }
 
         IEnumerator WestAssaultBeat()
@@ -425,6 +510,7 @@ namespace FiveRivers.Narrative
 
         void StopWestBeat()
         {
+            if (westPoint != null) { StopCoroutine(westPoint); westPoint = null; }
             if (westBeat == null) return;
             StopCoroutine(westBeat);
             westBeat = null;

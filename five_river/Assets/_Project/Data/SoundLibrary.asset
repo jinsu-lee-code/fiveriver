@@ -516,3 +516,25 @@ MonoBehaviour:
     maxDistance: 120
     loop: 0
     cooldown: 0.5
+  - id: SFX_KPA_Whistle_Distant
+    clips:
+    - {fileID: 8300000, guid: 11b617d1942d5904d86cd356c10a79db, type: 3}
+    - {fileID: 8300000, guid: 68b356fb5aa25f848b039d013975fbc2, type: 3}
+    bus: 0
+    volume: 0.85
+    pitchVariance: 0.03
+    spatial: 1
+    maxDistance: 420
+    loop: 0
+    cooldown: 4
+  - id: SFX_KPA_Shout_Distant
+    clips:
+    - {fileID: 8300000, guid: 5b683ba32e87eaf4ca4b92fc3cd43b43, type: 3}
+    - {fileID: 8300000, guid: c804b894a0b72d044974927573a1d0aa, type: 3}
+    bus: 0
+    volume: 0.75
+    pitchVariance: 0.03
+    spatial: 1
+    maxDistance: 420
+    loop: 0
+    cooldown: 4

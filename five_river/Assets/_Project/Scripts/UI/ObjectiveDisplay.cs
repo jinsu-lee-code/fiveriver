@@ -20,6 +20,9 @@ namespace FiveRivers.UI
 
         public string Current { get; private set; } = "";
         public event Action Shown;
+        // 2026-11-28: 바로 아래 남은 시간 표시(HoldTimerDisplay)가 자리 · 글꼴을 맞추려고 읽는다
+        public RectTransform Body => body;
+        public TMP_Text LabelText => label;
 
         void Awake()
         {

@@ -40,7 +40,10 @@ namespace FiveRivers.Environment
         // a flare or a shell burst (brighter than the burning tank, which may still smoke at dawn): fog-layer lights
         static bool SceneLitByFlash()
         {
+            // Light.GetLights is marked obsolete in Unity 6 but still the cheapest per-type lookup (Unity version is pinned)
+#pragma warning disable CS0618
             foreach (var l in Light.GetLights(LightType.Point, 0))
+#pragma warning restore CS0618
                 if (l.isActiveAndEnabled && l.intensity > 9f && ((uint)l.renderingLayerMask & FrontlineVolumetricFog.FogLightLayer) != 0) return true;
             return false;
         }

@@ -95,10 +95,28 @@ namespace FiveRivers.Narrative
         IEnumerator Opening()
         {
             yield return new WaitForSecondsRealtime(openingDelay);
-            opening = null;
-            if (director.Flow.Section != FlowSection.Tutorial) yield break;
+            if (director.Flow.Section != FlowSection.Tutorial) { opening = null; yield break; }
             subtitles.Say(text.introLeaderWake);
+            // 2026-11-29 (사용자 지시 "스토리가 있는지 안 느껴지는 부분을 고쳐놓기"): 왜 이 능선을 지키는지 처음에 한 번 말한다
+            subtitles.Say(text.introLeaderWhy);
             subtitles.Say(text.introLeaderPractice);
+            // 2026-11-29 (사용자 지시 "손짓 애니메이션도 만들어서 넣어" · "글이나 대사 없어도 이해가 되는 부분으로 구성해"):
+            // "놈들은 어두울 때 온다"에 맞춰 옆의 박용팔이 적이 올 골짜기를 방향 수신호로 가리킨다.
+            // (구간이 바뀌면 OnSectionChanged가 이 코루틴을 멈춘다.)
+            yield return new WaitForSeconds(ValleyPointAfter);
+            while (CutsceneRig.Running > 0 || director.Flow.Paused) yield return null;
+            opening = null;
+            if (director.Flow.Section == FlowSection.Tutorial) PointAtValley(AllySignals.Park);
+        }
+
+        // 조작 학습 시작(박용팔)과 "제자리 지켜라"(분대장)에서 골짜기를 가리킨다. 그 사람이 못 하면 화면 앞 가까운 아군이 한다.
+        public static float ValleyPointAfter = 2.2f, SignalNearCamera = 14f;
+        void PointAtValley(string who)
+        {
+            if (!hasValley || director.Flow.Paused || CutsceneRig.Running > 0) return;
+            if (AllySignals.Signal(who, ArmSignalKind.Direction, valley)) return;
+            var cam = Camera.main;
+            if (cam != null) AllySignals.SignalNearest(cam.transform.position, SignalNearCamera, ArmSignalKind.Direction, valley, null, cam.transform);
         }
 
         void OnTutorialCompleted()
@@ -107,6 +125,7 @@ namespace FiveRivers.Narrative
             holding = true;
             subtitles.Say(text.holdTrenchLine);
             objective.Show(text.objectiveHoldTrench);
+            PointAtValley(NarrativeDirector.SquadLeaderName);   // 2026-11-29: "놈들은 저 골짜기로 온다"를 손으로도 가리킨다
         }
 
         void LateUpdate()

@@ -95,6 +95,7 @@ namespace FiveRivers.Combat
 
         void OnDestroy() { if (rifle != null) rifle.Fired -= OnFire; if(leftSleeveMesh!=null)Destroy(leftSleeveMesh);if(rightSleeveMesh!=null)Destroy(rightSleeveMesh); }
         void OnDisable() { firedAt = -10f; }
+        readonly System.Collections.Generic.List<Vector3> normalBuffer=new System.Collections.Generic.List<Vector3>(4096);
         void OnFire() => firedAt = Time.time;
 
         void LateUpdate()
@@ -264,7 +265,9 @@ namespace FiveRivers.Combat
             mesh.vertices=vertices;mesh.RecalculateNormals();
             // UVs wrap at duplicated seam vertices; share their normal to avoid
             // the long dark strip that made the sleeve look split down its length.
-            var normals=mesh.normals;
+            // 2026-11-29 (사용자 지시 "렉 걸리는 거 방지해 줘"): mesh.normals 는 읽을 때마다 새 배열을 만들어(양팔 프레임당 약 52 KB)
+            // 쓰레기 수집 끊김을 냈다. 재사용 버퍼로 읽고 쓴다 (모양은 같다).
+            mesh.GetNormals(normalBuffer);var normals=normalBuffer;
             for(int ring=0;ring<bodyRings+2;ring++)
             {
                 int a=ring*33,b=a+32;var normal=(normals[a]+normals[b]).normalized;
@@ -291,7 +294,7 @@ namespace FiveRivers.Combat
                     }
                 }
             }
-            mesh.normals=normals;
+            mesh.SetNormals(normals);
             // The left folds change the angular AND lengthwise surface slope.
             // Derive their normal-map frame from the deformed surface, not a cylinder.
             if(refined)mesh.RecalculateTangents();

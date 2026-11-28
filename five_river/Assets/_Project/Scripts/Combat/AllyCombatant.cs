@@ -182,6 +182,8 @@ namespace FiveRivers.Combat
         {
             // a director takes him over (Choi Man-su's fall): the clip graph lets go of his animator at once
             if (Clips != null) Clips.Release();
+            if (flinchBow != null) { flinchBow.Release(0.1f); flinchBow = null; }
+            StopSignal(false);
             if (animator != null) StopFiring();
         }
 
@@ -202,6 +204,7 @@ namespace FiveRivers.Combat
             if (!isActiveAndEnabled) return;
             StopFiring();
             if (!staysPut) poseFade?.Clear(); // a new section or retry starts from where he is put, not from the last pose
+            StopSignal(!resetCounts);   // a new run or retry: at once; into the next section: the arm comes down
             talkTo = null; talkWeight = 0f;
             Shouldering = false; standingSince = -1f;
             watching = false;
@@ -239,6 +242,8 @@ namespace FiveRivers.Combat
             takingCover = on;
             if (on)
             {
+                flinchBow = null; // the cover bow takes over the same component
+                StopSignal(true);
                 CancelCue();
                 target = null;
                 watching = false; // picks the low cover aim on the next frame
@@ -249,6 +254,21 @@ namespace FiveRivers.Combat
                 LookUp();
                 watching = false; // aims up the field again
             }
+        }
+
+        // 2026-11-29 (사용자 지시 "AI끼리 서로 쏘고 죽이는 거 집어넣어"): an enemy round lands near him. The named men do not die
+        // (the story needs them); he flinches: the head dips for half a second and the next shot waits. At most every 3 s,
+        // only while the fight is on and he is at his post (not talking, not under the barrage, not walking).
+        FiveRivers.Narrative.HeadBow flinchBow;
+        float flinchUntil, nextFlinch;
+        public void Flinch()
+        {
+            if (Time.time < nextFlinch || !isActiveAndEnabled || animator == null || !CombatActive || takingCover || Advancing
+                || talkTo != null || coverBow != null || flinchBow != null) return;
+            nextFlinch = Time.time + 3f;
+            flinchBow = FiveRivers.Narrative.HeadBow.On(transform, 16f, 0.12f);
+            flinchUntil = Time.time + 0.5f;
+            nextShot = Mathf.Max(nextShot, Time.time + 0.4f);
         }
 
         public void LookUp()
@@ -286,8 +306,10 @@ namespace FiveRivers.Combat
         void Update()
         {
             if (director.Flow.Paused) return;
+            if (flinchBow != null && Time.time >= flinchUntil) { flinchBow.Release(0.35f); flinchBow = null; }
             if (Advancing)
             {
+                if (Signalling) StopSignal(true);
                 StopFiring();
                 watching = false;
                 return;
@@ -591,6 +613,7 @@ namespace FiveRivers.Combat
                 if (sling != null) sling.Drape(poseFade == null || poseFade.Clock.HoldWeight <= 0f);
             }
             else if (sling != null && sling.Draped) sling.Rest();
+            if (signalLook && !Signalling) { signalLook = false; talkTo = null; }   // the signal is over: the head goes back
             TalkHead();
             if (!pending || Time.time < cueAt) return;
             pending = false;
@@ -625,8 +648,38 @@ namespace FiveRivers.Combat
         Vector3 talkLook;   // where he was last looking (kept while the head turns back)
 
         // the one he speaks to (null: back to his post)
-        public void TalkTo(Transform listener) => talkTo = listener;
+        public void TalkTo(Transform listener) { talkTo = listener; signalLook = false; }
         public bool Talking => talkTo != null;
+
+        // ---- 수신호: 왼팔만 움직인다. 소총은 오른손에, 몸은 제자리에 ----
+        // 2026-11-29 (사용자 지시 "손짓 애니메이션도 만들어서 넣어" · "글이나 대사 없어도 이해가 되는 부분으로 구성해"):
+        // 교범(FM 7-10, 1949) 수신호를 ArmSignal이 왼팔에 얹는다. ArmSignal은 이 LateUpdate(소총 자세 · 자세 섞기)가 끝난
+        // 뒤에 돈다(실행 순서 210). 신호하는 동안은 쏘지 않는다(왼손이 총에서 떨어져 있다). lookAt을 주면 그동안 고개가
+        // 그쪽을 본다(TalkTo와 같은 고개 돌림; 말하는 중이면 그 시선을 그대로 둔다).
+        FiveRivers.Narrative.ArmSignal armSignal;
+        bool armSignalTried, signalLook;
+        public bool Signalling => armSignal != null && armSignal.Playing;
+        public bool CanSignal => started && isActiveAndEnabled && animator != null && !takingCover && !Advancing && !Signalling
+            && FiveRivers.Narrative.CutsceneRig.Running == 0 && !director.Flow.Paused;
+
+        public bool Signal(FiveRivers.Narrative.ArmSignalKind kind, Vector3 toward, Transform lookAt = null)
+        {
+            if (!CanSignal) return false;
+            if (!armSignalTried) { armSignalTried = true; armSignal = FiveRivers.Narrative.ArmSignal.On(animator); }
+            if (armSignal == null) return false;
+            float seconds = armSignal.Play(kind, toward);
+            if (seconds <= 0f) return false;
+            nextShot = Mathf.Max(nextShot, Time.time + seconds + 0.2f);
+            if (lookAt != null && talkTo == null) { talkTo = lookAt; signalLook = true; }
+            return true;
+        }
+
+        // ease: 팔을 0.3초에 걸쳐 거둔다. false: 바로(구간이 바뀌거나 다른 연출이 그를 데려갈 때).
+        void StopSignal(bool ease)
+        {
+            if (armSignal != null) { if (ease) armSignal.Release(); else armSignal.Stop(); }
+            if (signalLook) { signalLook = false; talkTo = null; }
+        }
 
         void TalkHead()
         {

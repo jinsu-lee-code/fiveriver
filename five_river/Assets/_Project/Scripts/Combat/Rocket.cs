@@ -67,14 +67,45 @@ namespace FiveRivers.Combat
         {
             live = false;
             effects.Spawn(EffectKind.RocketExplosion, point, Quaternion.LookRotation(normal));
+            // 2026-11-29 (사용자 지시 "...영웅적인 다 때려 부수고 다닌다는 아니게 해주고"): 로켓은 전차 · 진지용이다. 보병은
+            // 터진 곳에서 가까운 몇 명(rocketInfantryMaxVictims)만, 좁은 반경(rocketInfantryRadius) 안에서만 쓰러진다. 그 밖은 변함없다.
+            var seen = new System.Collections.Generic.HashSet<IDamageable>();
+            var enemies = new System.Collections.Generic.List<EnemyAgent>();
+            var enemyDistance = new System.Collections.Generic.List<float>();
             foreach (var col in Physics.OverlapSphere(point, config.rocketBlastRadius, FiveRivers.Core.WorldQuery.All, QueryTriggerInteraction.Ignore))
             {
                 var d = col.GetComponentInParent<IDamageable>();
-                if (d is EnemyAgent enemy) enemy.TakeBlast(config.rocketBlastDamage, point); // thrown by it (2026-11-26)
-                else if (d != null && !(d is PlayerHealth)) d.TakeDamage(config.rocketBlastDamage, point);
+                if (d == null || !seen.Add(d)) continue;
+                if (d is EnemyAgent enemy)
+                {
+                    enemies.Add(enemy);
+                    enemyDistance.Add(Vector3.Distance(point, col.ClosestPoint(point)));
+                }
+                else if (!(d is PlayerHealth)) d.TakeDamage(config.rocketBlastDamage, point);
             }
+            foreach (int i in InfantryBlast.Victims(enemyDistance, InfantryBlast.Radius(config), config.rocketInfantryMaxVictims))
+                enemies[i].TakeBlast(config.rocketBlastDamage, point); // thrown by it (2026-11-26)
             LeaveTrail();
             Destroy(gameObject);
+        }
+    }
+}
+
+namespace FiveRivers.Combat
+{
+    // 로켓 폭발이 쓰러뜨리는 보병을 고른다 (순수 계산, EditMode 테스트용).
+    public static class InfantryBlast
+    {
+        public static float Radius(WeaponConfig c) => c.rocketInfantryRadius > 0f ? Mathf.Min(c.rocketInfantryRadius, c.rocketBlastRadius) : c.rocketBlastRadius;
+
+        // distances[i] 가 radius 이내인 것 중 가까운 순으로 최대 max 명의 번호 (max <= 0 이면 제한 없음)
+        public static System.Collections.Generic.List<int> Victims(System.Collections.Generic.IReadOnlyList<float> distances, float radius, int max)
+        {
+            var idx = new System.Collections.Generic.List<int>();
+            for (int i = 0; i < distances.Count; i++) if (distances[i] <= radius) idx.Add(i);
+            idx.Sort((a, b) => distances[a].CompareTo(distances[b]));
+            if (max > 0 && idx.Count > max) idx.RemoveRange(max, idx.Count - max);
+            return idx;
         }
     }
 }

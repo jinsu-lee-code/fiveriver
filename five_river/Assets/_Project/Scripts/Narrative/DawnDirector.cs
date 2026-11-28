@@ -134,6 +134,7 @@ namespace FiveRivers.Narrative
                 else blend = Mathf.Clamp01((float)flow.SectionTime / duration);
                 Apply();
             }
+            Hail();
             if (truckSequence != null)
             {
                 truckSequence.SetPaused(flow.Paused);
@@ -217,6 +218,40 @@ namespace FiveRivers.Narrative
             }
         }
 
+        // 2026-11-29 (사용자 지시 "손짓 애니메이션도 만들어서 넣어" · "글이나 대사 없어도 이해가 되는 부분으로 구성해"):
+        // 올라오는 보충병(윤태석)이 HailWithin 안에 들어오면 그와 가장 가까운 아군이 그쪽으로 손을 높이 들어 부른다
+        // (ArmSignalKind.Welcome, 교범 JOIN ME 응용). 윤태석은 HailAnswerAfter초 뒤 손을 들어 답한다 — 말이 없어도 한편임이
+        // 보인다. 아직 멀면 HailAgainAfter초 뒤 한 번 더(HailsMost번까지). 컷신 중에는 하지 않는다.
+        public static float HailWithin = 28f, HailNotWithin = 5f, HailAgainAfter = 6f, HailAnswerAfter = 1.3f;
+        public static int HailsMost = 2;
+        public static bool StudentAnswers = true;
+        int hails;
+        float nextHailAt, answerAt = -1f;
+        Vector3 hailedFrom;
+
+        void Hail()
+        {
+            var flow = director.Flow;
+            if (flow.Section != FlowSection.Dawn || flow.Paused || CutsceneRig.Running > 0) return;
+            if (hails >= HailsMost && answerAt < 0f) return;
+            var who = TaeSeok;
+            if (who == null) return;
+            if (answerAt >= 0f && Time.time >= answerAt)
+            {
+                answerAt = -1f;
+                var answer = ArmSignal.On(who);
+                if (answer != null) answer.Play(ArmSignalKind.Hail, hailedFrom);
+            }
+            if (hails >= HailsMost || Time.time < nextHailAt) return;
+            nextHailAt = Time.time + 1f;   // 아직 부를 사람이 없으면 1초 뒤 다시 찾는다
+            var ally = AllySignals.Nearest(who.position, HailWithin, view != null ? view.transform : null);
+            if (ally == null || Vector3.Distance(ally.transform.position, who.position) < HailNotWithin) return;
+            if (!ally.Signal(ArmSignalKind.Welcome, who.position + Vector3.up * 1.4f, who)) return;
+            hails++;
+            nextHailAt = Time.time + HailAgainAfter;
+            if (hails == 1 && StudentAnswers) { answerAt = Time.time + HailAnswerAfter; hailedFrom = ally.transform.position + Vector3.up * 1.4f; }
+        }
+
         // 정상 아래 비탈에서 올라오는 윤태석. 걷기는 HillAssaultDirector가 맡는다.
         public Transform SpawnClimber(Vector3 position, Quaternion rotation)
         {
@@ -252,6 +287,7 @@ namespace FiveRivers.Narrative
 
         void ClearWalkers()
         {
+            hails = 0; nextHailAt = 0f; answerAt = -1f;
             if (climber != null) Destroy(climber.gameObject);
             climber = null;
             if (truckSequence != null)

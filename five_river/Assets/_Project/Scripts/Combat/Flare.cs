@@ -36,7 +36,25 @@ namespace FiveRivers.Combat
             config = flareConfig;
             origin = transform.position;
             born = Time.time;
+            ApplyShadowSettings();
             Apply();
+        }
+
+        // 2026-11-29 (사용자 지시 "조명탄이 터졌을 때 각 모델들마다 그림자"): 사람 · 소총 · 모래주머니가 땅에 또렷한 그림자를 드리우게
+        // 이 조명탄 빛만 파이프라인 그림자 치우침 대신 FlareConfig 값을 쓰고, 부드러운 그림자 품질을 높게 둔다.
+        void ApplyShadowSettings()
+        {
+            if (flareLight == null) return;
+            flareLight.shadows = LightShadows.Soft;
+            flareLight.shadowStrength = 1f;
+            flareLight.shadowBias = config.shadowDepthBias;
+            flareLight.shadowNormalBias = config.shadowNormalBias;
+            var data = UnityEngine.Rendering.Universal.LightExtensions.GetUniversalAdditionalLightData(flareLight);
+            if (data != null)
+            {
+                data.usePipelineSettings = false;
+                data.softShadowQuality = UnityEngine.Rendering.Universal.SoftShadowQuality.High;
+            }
         }
 
         void Update()

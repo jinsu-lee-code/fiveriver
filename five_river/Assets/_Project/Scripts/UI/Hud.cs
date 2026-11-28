@@ -47,6 +47,14 @@ namespace FiveRivers.UI
         float transitionFade;
         float gap;
 
+        // 2026-11-28 (사용자 지시 "내가 어디를 조준하고 있는지는 확실히 보여주는 걸 집어넣어"): 조준선 외곽선 · 가운데 점 · ADS 점.
+        // (적 위에서 붉어지게도 했으나 최종 검수에서 뺐다: 조명탄 없는 어둠에서도 숨은 적 자리를 알려 주고, 핵심 규칙 6 의 히트마커 성격)
+        static readonly Color OutlineColor = new Color(0f, 0f, 0f, 0.75f);
+        Image[] lineOutlines, lineImages;
+        Image dotOutline;
+        Image dot;
+        float dotAlpha;
+
         void Start()
         {
             health.Damaged += (_, __) => damageFlash = damagePulse;
@@ -57,6 +65,44 @@ namespace FiveRivers.UI
                     ClearDamageFeedback();
             };
             gap = crosshairGap;
+            BuildReticleExtras();
+        }
+
+        // 기존 4선 뒤에 어두운 외곽선, 화면 중앙에 점(허리 3 px / 조준 2 px)을 코드로 만든다 (씬 수정 없음).
+        void BuildReticleExtras()
+        {
+            var groupRect = crosshairGroup.transform as RectTransform;
+            var parent = groupRect.parent;
+            lineOutlines = new Image[crosshairLines.Length];
+            lineImages = new Image[crosshairLines.Length];
+            for (int i = 0; i < crosshairLines.Length; i++)
+            {
+                lineImages[i] = crosshairLines[i].GetComponent<Image>();
+                lineOutlines[i] = MakeImage("CrosshairOutline" + i, crosshairLines[i].parent, OutlineColor);
+                lineOutlines[i].transform.SetSiblingIndex(0);
+            }
+            dotOutline = MakeImage("AimDotOutline", parent, OutlineColor);
+            dot = MakeImage("AimDot", parent, UiStyle.Text);
+            foreach (var d in new[] { dotOutline, dot })
+            {
+                var r = d.rectTransform;
+                r.anchorMin = groupRect.anchorMin;
+                r.anchorMax = groupRect.anchorMax;
+                r.pivot = new Vector2(0.5f, 0.5f);
+                r.anchoredPosition = groupRect.anchoredPosition;
+            }
+            SetAlpha(dotOutline, 0f);
+            SetAlpha(dot, 0f);
+        }
+
+        static Image MakeImage(string name, Transform parent, Color color)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var img = go.GetComponent<Image>();
+            img.color = color;
+            img.raycastTarget = false;
+            return img;
         }
 
         void Update()
@@ -139,6 +185,37 @@ namespace FiveRivers.UI
             Vector2[] dirs = { Vector2.up, Vector2.down, Vector2.left, Vector2.right };
             for (int i = 0; i < crosshairLines.Length && i < dirs.Length; i++)
                 crosshairLines[i].anchoredPosition = dirs[i] * gap;
+
+            // 점 · 외곽선: 허리 사격은 또렷하게, 조준(ADS) 중에는 2 px 반투명 점 하나만 (가늠쇠를 가리지 않게)
+            bool visible = mode == ControlMode.Full && !weapons.Switching && !Cinematic;
+            bool ads = aim >= 0.5f;
+            var tint = UiStyle.Text;
+            float targetDot = !visible ? 0f : ads ? 0.45f : 1f;
+            dotAlpha = Mathf.MoveTowards(dotAlpha, targetDot, Time.unscaledDeltaTime * 8f);
+            float size = ads ? 2f : 3f;
+            dot.rectTransform.sizeDelta = new Vector2(size, size);
+            dotOutline.rectTransform.sizeDelta = new Vector2(size + 2f, size + 2f);
+            tint.a = dotAlpha;
+            dot.color = tint;
+            dot.enabled = dotAlpha > 0.001f;
+            var o = OutlineColor;
+            o.a = OutlineColor.a * (ads ? 0f : dotAlpha);
+            dotOutline.color = o;
+            dotOutline.enabled = o.a > 0.001f;
+
+            tint.a = 1f;
+            for (int i = 0; i < crosshairLines.Length && i < lineOutlines.Length; i++)
+            {
+                var line = crosshairLines[i];
+                if (lineImages[i] != null) lineImages[i].color = tint;
+                var r = lineOutlines[i].rectTransform;
+                r.anchorMin = line.anchorMin;
+                r.anchorMax = line.anchorMax;
+                r.pivot = line.pivot;
+                r.anchoredPosition = line.anchoredPosition;
+                r.localRotation = line.localRotation;
+                r.sizeDelta = line.sizeDelta + new Vector2(2f, 2f);
+            }
         }
 
         void UpdatePrompt()

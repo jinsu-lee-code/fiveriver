@@ -41,4 +41,7 @@ MonoBehaviour:
   rocketLifetime: 3
   rocketBlastRadius: 3
   rocketBlastDamage: 150
+  bazookaPreTankRockets: 2
+  rocketInfantryRadius: 1.5
+  rocketInfantryMaxVictims: 1
   resupplyDistance: 2.2

@@ -29,6 +29,11 @@ namespace FiveRivers.Combat
         float aimBlend;
         float firedAt = float.NegativeInfinity;
 
+        // 2026-11-29 (사용자 지시 "평소에도 2번 눌렀을 때 바주카로 전환은 할 수 있게 하되 그걸로 영웅적인 다 때려 부수고 다닌다는 아니게 해주고"):
+        // 전차 구간 전에는 WeaponHolder 가 이 값을 config.bazookaPreTankRockets 로 낮춘다. 0 이면 config.bazookaRockets 전부.
+        public int RocketLimit { get; set; }
+        public int TotalRockets => RocketLimit > 0 ? Mathf.Max(1, Mathf.Min(RocketLimit, config.bazookaRockets)) : config.bazookaRockets;
+
         public int Loaded { get; private set; }
         public int Reserve { get; private set; }
         public bool Reloading { get; private set; }
@@ -42,6 +47,9 @@ namespace FiveRivers.Combat
         public bool ExternalReload { get; private set; }
 
         public event Action Fired;
+
+        // 2026-11-29 (사용자 지시 "달리는 중에 조준 안 하고 쏠 수 있는 문제"): WeaponHolder가 달리는 중 · 달리기를 끊은 직후에 건다
+        public bool TriggerLocked { get; set; }
         public event Action ReloadStarted;
         public event Action Reloaded;
         // 탄약수가 맡은 장전이 끝나기 전에 취소됐다 (무기 바꿈 · 메뉴 · 탄약 초기화)
@@ -75,6 +83,7 @@ namespace FiveRivers.Combat
 
             var controls = player.Controls;
             if (controls.Reload.WasPressedThisFrame()) TryReload();
+            else if (controls.Fire.WasPressedThisFrame() && (TriggerLocked || FireDiscipline.HoldFire(view.transform, config.m1Range, FiveRivers.Core.WorldQuery.All, player.transform))) return;
             else if (controls.Fire.WasPressedThisFrame() && Loaded > 0) Launch();
             // The tube empty with rockets in reserve (the last one was fired with none left, then he resupplied):
             // the trigger did nothing and only R loaded it. Pulling it now loads, like the rifle's dry fire.
@@ -147,14 +156,14 @@ namespace FiveRivers.Combat
 
         public void Refill()
         {
-            Reserve = config.bazookaRockets - Loaded;
+            Reserve = Mathf.Max(0, TotalRockets - Loaded);
         }
 
         public void ResetAmmo()
         {
             bool external = Reloading && ExternalReload;
             Loaded = 1;
-            Reserve = config.bazookaRockets - 1;
+            Reserve = TotalRockets - 1;
             Reloading = false;
             ExternalReload = false;
             aimBlend = 0f;

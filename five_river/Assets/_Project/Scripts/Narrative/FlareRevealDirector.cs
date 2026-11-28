@@ -175,7 +175,9 @@ namespace FiveRivers.Narrative
                     var away = shellPoint - shellCamera; away.y = 0f;
                     var toward = Quaternion.Euler(0f, followed % 2 == 0 ? -20f : 20f, 0f) * away.normalized;
                     // the second round finds one of them (2026-11-23, 사용자 지시 "포탄 떨어져서 적 죽는 것까지 하나")
-                    if (followed == 0 && (struck = PickStruck()) != null)
+                    // 2026-11-28 (사용자: 빌드에서 "원래 나와야 되는 폭탄에 죽는 모습이 안 나온다"): 둘째 포탄 순간에 화면 안
+                    // 가까이 맞는 적이 없으면 장면이 통째로 빠졌다 -> 셋째 포탄에서도 다시 찾고, 찾는 범위를 넓힌다(PickStruck)
+                    if (!hasStruck && (struck = PickStruck()) != null)
                     {
                         hasStruck = true;
                         struckAt = struck.transform.position;
@@ -279,19 +281,22 @@ namespace FiveRivers.Narrative
         {
             if (enemies == null) return null;
             var view = shellLook - shellCamera; view.y = 0f;
-            EnemyAgent best = null; float bestAngle = 50f;
+            // first the man nearest the middle of the frame (the lens is already there); else (2026-11-28) the nearest one
+            // in the open anywhere out to 90 m - the lens turns to him while the round is heard coming
+            EnemyAgent best = null, nearest = null; float bestAngle = 70f, nearestDistance = 90f;
             foreach (var e in enemies.ActiveEnemies)
             {
                 if (e == null || !e.Alive || e.Retreating) continue;
                 var to = e.transform.position - shellCamera;
                 float distance = to.magnitude;
                 to.y = 0f;
-                if (distance < 7f || distance > 70f) continue;
+                if (distance < 6f || distance > 90f) continue;
+                if (Covered(shellCamera, e.transform.position + Vector3.up * 1.0f)) continue;
                 float angle = Vector3.Angle(view, to);
-                if (angle >= bestAngle || Covered(shellCamera, e.transform.position + Vector3.up * 1.0f)) continue;
-                bestAngle = angle; best = e;
+                if (angle < bestAngle && distance <= 70f) { bestAngle = angle; best = e; }
+                if (distance < nearestDistance && angle < 120f) { nearestDistance = distance; nearest = e; } // not behind the lens
             }
-            return best;
+            return best != null ? best : nearest;
         }
         static readonly float[] FollowAfter = { 0.4f, 1.5f };   // seconds after the first burst that the next are sent for
         ShellingDirector shelling;

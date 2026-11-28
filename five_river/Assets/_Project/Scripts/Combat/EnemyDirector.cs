@@ -41,6 +41,8 @@ namespace FiveRivers.Combat
         readonly Dictionary<FlowCheckpoint, float> checkpointBegan = new Dictionary<FlowCheckpoint, float>();
         readonly List<Transform> openSpots = new List<Transform>();
         AllyCombatant[] allies;
+        // 2026-11-29 (사용자 지시 "AI끼리 서로 쏘고 죽이는 거 집어넣어"): 참호의 이름 없는 국군 소총수 (일반판). 적과 서로 쏘고 쓰러질 수 있다.
+        AllyRiflemen riflemen;
         ShellingDirector shelling;
         // No enemy fires while this is set (the big barrage and the breather after it: ShellingDirector).
         public bool HoldFire { get; set; }
@@ -59,6 +61,36 @@ namespace FiveRivers.Combat
 #endif
         public EnemyDensity.Rule Density => rule;
 
+        // 2026-11-28 (사용자 지시 "얼마나 버텨야 하는지를 보여주고"): 왼쪽 위 남은 공세 표시(UI/HoldTimerDisplay)가 읽는다.
+        // 구간 완료 판정(plan.Done)과 같은 값만 내보낸다. 읽기 전용.
+        public bool AssaultUnderway => plan != null;
+        public int AssaultTotal => plan != null ? plan.Total : 0;
+        public int AssaultLeft => plan != null ? plan.Left : 0;
+        public int AssaultWave => plan != null ? plan.CurrentWave + 1 : 0;
+        public int AssaultWaves => plan != null ? plan.WaveCount : 0;
+        // 다음 물결이 나오기까지 남은 게임 시간(초). 기다리는 물결이 없으면 -1
+        public float NextWaveIn
+        {
+            get
+            {
+                if (plan == null || !plan.HasWaves) return -1f;
+                float at = plan.NextWaveAt;
+                if (at < 0f) return -1f;
+                float left = plan.StartTime + at - Time.time;
+                return left > 0f ? left : -1f;
+            }
+        }
+        public int ScoutsLeft
+        {
+            get
+            {
+                if (!scoutsActive) return 0;
+                int n = 0;
+                foreach (var e in alive) if (e != null && e.Alive) n++;
+                return n;
+            }
+        }
+
         public event System.Action<Vector3> ShotMissedNearPlayer; // 총알 스침 소리 위치
         public event System.Action<Vector3> EnemyFired;
         public event System.Action<Vector3> EnemySpawned;
@@ -73,6 +105,16 @@ namespace FiveRivers.Combat
             shelling = FindFirstObjectByType<ShellingDirector>();
             view = Camera.main;
             SetRule(flow.Section);
+            riflemen = gameObject.AddComponent<AllyRiflemen>();
+            riflemen.Init(this, director, config, points, effects, playerHealth);
+            riflemen.OnSection(flow.Section);
+        }
+
+        // AllyRiflemen 이 쓰러짐 동작(A_KPA_Death_01)을 찾는 곳: 적 프리팹의 컨트롤러
+        public RuntimeAnimatorController EnemyControllerForClips()
+        {
+            var animator = enemyPrefab != null ? enemyPrefab.GetComponentInChildren<Animator>(true) : null;
+            return animator != null ? animator.runtimeAnimatorController : null;
         }
 
         void SetRule(FlowSection section)
@@ -84,6 +126,7 @@ namespace FiveRivers.Combat
         void OnSectionChanged(FlowTransition t)
         {
             SetRule(t.To);
+            if (riflemen != null) riflemen.OnSection(t.To);
             var checkpoint = CheckpointState.For(t.To);
             if (checkpoint != FlowCheckpoint.None && t.From != t.To) checkpointBegan[checkpoint] = Time.time;
             switch (t.To)
@@ -120,6 +163,7 @@ namespace FiveRivers.Combat
             if (checkpointBegan.TryGetValue(checkpoint, out float since)) ClearFallenSince(since);
             checkpointBegan[checkpoint] = Time.time;
             SetRule(director.Flow.Section);
+            if (riflemen != null) riflemen.OnRetry(director.Flow.Section);
             if (checkpoint == FlowCheckpoint.FirstContact) BeginScouts();
             else if (checkpoint == FlowCheckpoint.MainAssault) BeginAssault(0);
             else if (checkpoint == FlowCheckpoint.WestAssault) BeginWest();
@@ -369,11 +413,15 @@ namespace FiveRivers.Combat
         // down in 28 s instead of 70 s (the open ground gives them a clear line where a cover blocks it).
         bool MayAimAtPlayer(EnemyAgent e) => aim.Max == EnemyDensity.Unlimited || e.Cover == null || !openSpots.Contains(e.Cover);
 
-        // The player, if he holds (or can take) one of the places; otherwise the nearest man in the trench.
+        // The player, if he holds (or can take) one of the places; otherwise the nearest man in the trench
+        // (a named ally or one of the unnamed riflemen, whichever is closer).
         public Vector3 AimPointFor(EnemyAgent e)
         {
             if (aim.Max == EnemyDensity.Unlimited || aim.Holds(e) || aim.Count < aim.Max && MayAimAtPlayer(e)) return PlayerEye;
-            var ally = NearestAlly(e.transform.position);
+            var from = e.transform.position;
+            var ally = NearestAlly(from);
+            float allySqr = ally != null ? (ally.transform.position - from).sqrMagnitude : float.MaxValue;
+            if (riflemen != null && riflemen.NearestPoint(from, out var rifleman, out float riflemanSqr) && riflemanSqr < allySqr) return rifleman;
             return ally != null ? ally.transform.position + Vector3.up * 1.2f : PlayerEye;
         }
 
@@ -429,11 +477,15 @@ namespace FiveRivers.Combat
             ShotMissedNearPlayer?.Invoke(miss);
         }
 
-        // A round at the men in the trench: it strikes the earth or the sandbags near one of them. Nobody is hurt.
+        // A round at the men in the trench: it strikes the earth or the sandbags near one of them. The named men are never
+        // hurt (they flinch). A nearer unnamed rifleman (AllyRiflemen) may be: that round is his.
         void ShotAtAllies(EnemyAgent e, Vector3 muzzle)
         {
             var ally = NearestAlly(e.transform.position);
+            float allySqr = ally != null ? (ally.transform.position - e.transform.position).sqrMagnitude : float.MaxValue;
+            if (riflemen != null && riflemen.EnemyRound(e.transform.position, muzzle, allySqr)) return;
             if (ally == null || Random.value > 0.6f) return;
+            if (Random.value < 0.15f) ally.Flinch();
             var near = ally.transform.position + new Vector3(Random.Range(-2.5f, 2.5f), Random.Range(0.1f, 0.9f), Random.Range(0.4f, 2.2f));
             // not into the player's face: a round landing right beside him would read as fire at him
             if ((near - PlayerEye).sqrMagnitude < 9f) return;
@@ -445,19 +497,24 @@ namespace FiveRivers.Combat
         // Called by AllyCombatant as one of its rounds goes at the target. The squad's fire thins the assault, but
         // only down to the player's share, and never a man who is firing at the player (those are the player's).
         // No score, no sound of its own: he just goes down like any other.
-        public void AllyShotAt(EnemyAgent target)
+        public void AllyShotAt(EnemyAgent target) => AllyRound(target, config.allyKillChance, PlayerEye);
+
+        // A round from one of the unnamed riflemen (AllyRiflemen): the same rules (the player's share stays), its own chance.
+        public void RiflemanShotAt(EnemyAgent target, Vector3 from) => AllyRound(target, AllyRiflemen.KillChance, from);
+
+        void AllyRound(EnemyAgent target, float chance, Vector3 from)
         {
             if (target == null || CutsceneRig.Running > 0) return;
             int living = 0;
             foreach (var e in alive) if (e != null && e.Alive && !e.Retreating) living++;
-            if (!EnemyDensity.AllyMayKill(rule, living, false) || Random.value >= config.allyKillChance) return;
+            if (!EnemyDensity.AllyMayKill(rule, living, false) || Random.value >= chance) return;
             // The man he aimed at, unless that one is the player's. Then the round is taken to have found another
             // man who is up and in the open (coming forward, or risen to fire): from the trench the two cannot be
             // told apart, and the squad's fire still thins the assault at the rate the numbers ask for.
             var victim = target.Alive && !target.Retreating && EnemyDensity.AllyMayKill(rule, living, aim.Holds(target)) ? target : Exposed();
             if (victim != null)
             {
-                victim.Kill(-1, PlayerEye); // the squad fires from the friendly line beside the player
+                victim.Kill(-1, from); // the squad fires from the friendly line beside the player
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
                 DebugAllyKills++;
 #endif
