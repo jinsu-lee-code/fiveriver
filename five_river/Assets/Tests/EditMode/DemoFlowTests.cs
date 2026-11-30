@@ -226,7 +226,8 @@ namespace FiveRivers.Tests
         public void ExpandedRegroupCap_IsTight_ButLeavesTheLetter()
         {
             var asset = AssetDatabase.LoadAssetAtPath<FlowConfig>(FlowConfigPath);
-            Assert.LessOrEqual(asset.regroupCap, 60f, "재정비가 다시 늘어지면 안 된다 (2026-11-28)");
+            // 2026-11-30 (기획 검토 문제 6): 흉벽을 쌓는 동안 시계를 멈추지 않는 대신 상한 60 → 70초 (박격포 탄막 · 지혈 동안은 멈춤)
+            Assert.LessOrEqual(asset.regroupCap, 70f, "재정비가 다시 늘어지면 안 된다 (2026-11-28, 11-30 70초)");
             Assert.GreaterOrEqual(asset.regroupCap, 45f, "최만수의 부탁(편지) 대화를 들을 시간");
         }
 

@@ -168,6 +168,11 @@ namespace FiveRivers.Combat
             LaunchAt(-20f, 38f);
         }
 
+        // 2026-11-30 (사용자 지시 "긴장감을 끝까지 유지할수있게", 기획 검토 문제 2 "첫 적까지 너무 멀다"): 오프닝 걷기 중 먼 골짜기 위로
+        // 조명탄 한 발 — 인솔 병장이 "숙여라"(ApproachDirector). 적은 나오지 않는다. 걷는 길(참호 뒤)에서 능선 너머로 보이는 자리.
+        public static Vector2 ApproachFlareAt = new Vector2(10f, 62f);
+        public void LaunchApproach() => LaunchAt(ApproachFlareAt.x, ApproachFlareAt.y);
+
         void LaunchAt(float x, float z)
         {
             var pos = new Vector3(x, config.launchHeight, z);

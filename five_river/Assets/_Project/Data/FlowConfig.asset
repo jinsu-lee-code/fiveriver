@@ -32,7 +32,7 @@ MonoBehaviour:
   forceEndingAt: 495
   allySupportDuration: 5
   hardCap: 540
-  regroupCap: 60
+  regroupCap: 70
   westAssaultCap: 60
   dawnCap: 90
   hillAssaultCap: 420

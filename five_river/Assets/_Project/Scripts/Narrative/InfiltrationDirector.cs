@@ -25,6 +25,14 @@ namespace FiveRivers.Narrative
         public static float GoToX = -15f;
         public static float TrenchZ = -0.8f;
 
+        // 2026-11-30 (사용자 지시 "긴장감을 끝까지 유지할수있게", 기획 검토 문제 4): 정적 구간에는 체크포인트가 없어 여기서 쓰러지면
+        // 바로 옆에 적이 있는 채로 그 자리에서 일어났다(RunCoordinator) — 싸움이 아무래도 상관없게 읽혔다. 이제 쓰러지면 남은 적을
+        // 거두고 플레이어를 박용팔 곁(RetryStand)으로 돌려 침투를 처음부터 다시 한다. 시간 · 실패 기록은 그대로다.
+        public static Vector3 RetryStand = new Vector3(-7.6f, -0.9f, -1.1f);
+        public static float RetryAfterRestore = 1.0f;
+        PlayerHealth health;
+        bool diedInFight;
+
         FlowDirector director;
         EnemyDirector enemies;
         PlayerController player;
@@ -47,12 +55,15 @@ namespace FiveRivers.Narrative
         {
             enemies = FindFirstObjectByType<EnemyDirector>();
             player = FindFirstObjectByType<PlayerController>();
+            health = player != null ? player.GetComponent<PlayerHealth>() : null;
+            if (health != null) health.Died += OnPlayerDied;
             if (director != null) director.Flow.SectionChanged += OnSectionChanged;
         }
 
         void OnDestroy()
         {
             if (director != null) director.Flow.SectionChanged -= OnSectionChanged;
+            if (health != null) health.Died -= OnPlayerDied;
             AllyCombatant.ExtraFight = false;
         }
 
@@ -73,11 +84,48 @@ namespace FiveRivers.Narrative
             return true;
         }
 
+        void OnPlayerDied()
+        {
+            if (running != null) diedInFight = true;
+        }
+
         IEnumerator Fight()
         {
+            bool retry = false;
+            while (true)
+            {
+                diedInFight = false;
+                var round = Round(retry);
+                while (round.MoveNext())
+                {
+                    if (diedInFight) break;
+                    yield return round.Current;
+                }
+                if (!diedInFight) break;
+                // 쓰러졌다: 암전 · 부활(RunCoordinator)을 기다린 뒤 남은 적을 거두고 처음부터
+                AllyCombatant.ExtraFight = false;
+                ObjectiveMarker.Clear();
+                while (health != null && health.Current <= 0f) yield return null;
+                foreach (var e in men) if (e != null && e.Alive) enemies.Despawn(e); // 쓰러진 몸은 남는다
+                men.Clear();
+                var stand = new GameObject("InfiltrationRetry").transform;
+                stand.SetPositionAndRotation(RetryStand, Quaternion.LookRotation(Vector3.left));
+                player.Teleport(stand);
+                Destroy(stand.gameObject);
+                var weapons = player.GetComponent<WeaponHolder>();
+                if (weapons != null) weapons.ResetLoadout(false, WeaponSlot.M1);
+                yield return new WaitForSeconds(RetryAfterRestore);
+                retry = true;
+            }
+            running = null;
+            if (director.Flow.Section == FlowSection.Silence) director.Flow.ReportGoalMet(FlowSection.Silence);
+        }
+
+        IEnumerator Round(bool retry)
+        {
             men.Clear();
-            subtitles.Say(text.infiltrationHush);
-            yield return new WaitForSeconds(WarnToRush);
+            if (!retry) subtitles.Say(text.infiltrationHush);
+            yield return new WaitForSeconds(retry ? 1.2f : WarnToRush);
             subtitles.Say(text.infiltrationShout);
             AllyCombatant.ExtraFight = true;
             ObjectiveMarker.Set(new Vector3(GoToX, -1f, TrenchZ));
@@ -103,12 +151,7 @@ namespace FiveRivers.Narrative
             objective.Hide();
             subtitles.Say(text.infiltrationAfter);
             yield return new WaitForSeconds(AfterFight);
-            // 2026-11-30: 이어서 박격포 탄막과 부상병(MortarDirector) — 끝난 뒤에 정적 구간 완료
-            var narrative = FindFirstObjectByType<NarrativeDirector>();
-            var mortar = narrative != null ? narrative.Mortar : null;
-            if (mortar != null && mortar.Wanted) yield return mortar.Run();
-            running = null;
-            if (director.Flow.Section == FlowSection.Silence) director.Flow.ReportGoalMet(FlowSection.Silence);
+            // 2026-11-30 기획 검토 문제 1: 박격포 · 부상병은 재정비 첫머리로 옮겼다(MortarDirector). 여기서는 곧장 정적 완료.
         }
 
         int Alive()

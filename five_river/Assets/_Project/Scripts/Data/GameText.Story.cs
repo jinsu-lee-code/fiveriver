@@ -16,6 +16,8 @@ namespace FiveRivers.Data
         // 2026-11-29 (사용자 지시 "빌드 실행했을 때의 화면이 … 어떤 게임인지 감이 안 와"): 시작 화면 부제 아래 한 줄 — 무엇을 하는 게임인지
         public string gameTagline = "낙동강 방어선의 마지막 능선. 날이 밝을 때까지 버텨라.";
         public Line introLeaderWhy = new Line { speaker = "분대장", text = "여기 뚫리면 대구고, 그다음은 부산이다. 날 샐 때까지 지킨다.", duration = 4.2f };
+        // 2026-11-30 (기획 검토 문제 5 "같은 말이 다섯 번"): 티저(대구 · 부산 자막)를 방금 본 회차에는 큰 이유 대신 작은 말
+        public Line introLeaderWhyAfterTeaser = new Line { speaker = "분대장", text = "날 샐 때까지만 버티면 된다. 아침이면 보충병이 온다.", duration = 3.8f };
         // 주 공세 첫 어둠(조명탄이 꺼진 뒤): 박용팔이 최만수를 챙긴다 — 편지(재정비) · 전사(서쪽 공세)로 이어진다
         public Line assaultParkToMansu = new Line { speaker = "박용팔", text = "만수야, 고개 숙여라잉. 편지는 살아서 부쳐야제.", duration = 3.2f };
         public Line assaultMansuReply = new Line { speaker = "최만수", text = "예, 형님.", duration = 1.5f };
@@ -47,9 +49,10 @@ namespace FiveRivers.Data
         [Tooltip("{0} = 다음 조명탄이 뜨기까지 (FlareDirector 의 실제 발사 예정 시각)")]
         public string holdFlare = "조명탄 {0}";
         public string holdWhyScout = "정찰병 뒤로 놈들 본대가 따라온다";
-        public string holdWhyAssault = "이 능선이 뚫리면 대구다 · 날이 밝으면 보충병이 온다";
+        // 2026-11-30 (기획 검토 문제 5): "대구"는 티저 · 분대장이 이미 말했다 — 이유 줄은 사람 쪽으로
+        public string holdWhyAssault = "만수 쪽 비탈을 막아라 · 날이 밝으면 보충병이 온다";
         public string holdWhyRegroup = "놈들이 다시 오기 전에 탄을 채워라";
         public string holdWhyWest = "참호 왼쪽이 뚫리면 능선을 잃는다";
-        public string holdWhyTank = "전차가 넘어오면 참호가 무너지고 대구 길이 열린다";
+        public string holdWhyTank = "전차가 넘어오면 참호 안 모두가 깔린다";
     }
 }

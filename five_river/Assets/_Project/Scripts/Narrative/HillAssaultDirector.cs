@@ -18,12 +18,22 @@ namespace FiveRivers.Narrative
 
         // 정상 역습 (2026-11-30 전체판 30분 확장): 정상에 닿으면 능선 양 끝(동 · 서 적 출발점)에서 적이 둘씩 올라온다.
         // 다 쓰러뜨리거나 HoldMax 초가 지나면(아군과 버틴 것) 새벽으로. 새로 쓴 대사 · 사건: 기획(D) · 고증 확인 필요.
-        public static int HoldTotal = 8;
-        public static float HoldFirstDelay = 4f, HoldInterval = 7f, HoldMax = 100f;
+        // 2026-11-30 (사용자 지시 "긴장감을 끝까지 유지할수있게", 기획 검토 문제 3): 전차(정점) 뒤 전투가 두 번 더 이어져 늘어졌고,
+        // 역습에서 쓰러지면 참호 출구부터 다시 올랐다. 역습을 줄이고(8명 · 100초 → 6명 · 70초), 정상에 닿은 뒤 쓰러지면 정상에서
+        // 역습만 다시 한다(holdStand — 체크포인트는 그대로 HillAssault, 실패 횟수도 같이 센다).
+        public static int HoldTotal = 6;
+        public static float HoldFirstDelay = 4f, HoldInterval = 7f, HoldMax = 70f;
         int holdLeft; float nextHoldSpawn, holdUntil; bool holdSpawnedAny;
+        bool summitReached; Vector3 holdStand; Quaternion holdFacing; bool summitRetryPending;
 
         void BeginHold()
         {
+            if (!summitReached)
+            {
+                summitReached = true;
+                holdStand = player.transform.position;
+                holdFacing = Quaternion.Euler(0f, player.transform.eulerAngles.y, 0f);
+            }
             stage = Stage.Hold;
             defenders.Clear();
             pendingDefenders.Clear();
@@ -163,12 +173,35 @@ namespace FiveRivers.Narrative
 
         void OnRetry(FlowCheckpoint checkpoint)
         {
-            if (checkpoint == FlowCheckpoint.HillAssault) ResetAssault();
+            if (checkpoint != FlowCheckpoint.HillAssault) return;
+            if (summitReached)
+            {
+                // 정상 역습에서 쓰러졌다: 고지는 이미 올랐다. 다음 프레임(다른 감독이 플레이어를 전차 자리로 옮긴 뒤)에 정상으로 되돌린다.
+                defenders.Clear();
+                summitRetryPending = true;
+                return;
+            }
+            ResetAssault();
+        }
+
+        void ApplySummitRetry()
+        {
+            summitRetryPending = false;
+            var at = new GameObject("SummitRetry").transform;
+            at.SetPositionAndRotation(holdStand, holdFacing);
+            player.Teleport(at);
+            Destroy(at.gameObject);
+            player.SetHillExit(null);
+            var weapons = player.GetComponent<WeaponHolder>();
+            if (weapons != null) weapons.ReturnToRifle();
+            BeginHold();
         }
 
         void ResetAssault()
         {
             started = false;
+            summitReached = false;
+            summitRetryPending = false;
             if (markerOwned) { ObjectiveMarker.Clear(); markerOwned = false; }
             pendingDefenders.Clear();
             nextSpawnAttempt = 0f;
@@ -208,6 +241,7 @@ namespace FiveRivers.Narrative
                 return;
             }
             if (flow.Section != FlowSection.HillAssault) return;
+            if (summitRetryPending) { ApplySummitRetry(); return; }
             if (!started)
             {
                 started = true;

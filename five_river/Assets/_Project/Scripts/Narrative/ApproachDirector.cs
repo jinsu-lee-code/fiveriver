@@ -21,14 +21,20 @@ namespace FiveRivers.Narrative
         public static int Recruits = 3;
         // 2026-11-30 빌드 플레이: 플레이어(3.2 m/s)가 행렬(1.1 m/s)을 금방 앞질러 "함께 올라간다"가 안 보였다 → 행렬과 걷는 동안
         // 플레이어 걸음을 PlayerSpeed 로 묶고, 행렬도 조금 빨리(지친 걸음 1.3배) 걷는다.
-        public static float RegularWalkClipSpeed = 1.3f; // A_ROK_Walk_Tired(정규군) 은 1배속에 1.3 m/s (DawnDirector 주석)
+        // 2026-11-30 (사용자 지시 "걸어가는게 무릎이 하나도 안구부려지고 … 해부학적 · 물리적으로 어긋나니 고쳐"): 정규군 걷기 클립을
+        // A_ROK_Walk_Tired(무릎 굽힘 4~28°, 사람은 흔드는 다리 약 60°) → A_ROK_Walk_Tired_v2(6~56°)로 바꿨다(AC_ROK 의 Walk_Tired 상태).
+        // 이 클립은 1배속에 약 1.0 m/s(걸음 폭 실측) — 예전 1.3 으로 잡아 몸이 발보다 빨라 발이 미끄러졌다.
+        public static float RegularWalkClipSpeed = 1.0f;
         public static float BackFromStart = 3f, WalkSpeed = 1.3f, PlayerSpeed = 1.45f, LeadMax = 5f, Spacing = 1.8f;
         public static float EntryReach = 4f, ReportReach = 2.5f, ParkToMansu = 4.2f, OutOfViewFar = 16f;
         // 최만수는 그가 보일 만큼 가까이 왔을 때 말한다(빌드 플레이: 참호 입구에서 20 m 밖 안 보이는 그가 말해 화면의 다른 병사가 말하는 듯했다)
         public static float MansuTalkWithin = 6f;
-        // 참호 입구 → 제자리 사이 참호 안에 아군 둘(x 16 · 11)이 서 있어 길을 막는다 → 참호 뒤 둔덕으로 돌아가는 경유점
-        public static Vector3 BankWaypoint = new Vector3(7f, 0f, -3.6f);
-        public static float WaypointReach = 2.5f;
+        // 참호 입구 → 제자리: 2026-11-30 (사용자 지시 "오프닝 길 다듬기") — 참호 안 아군(x 16 · 11)을 피해 참호 뒤 둔덕(7, -3.6)
+        // 위로 돌려 보냈더니, 방금 "고개 숙여라"를 들은 신병이 참호 밖을 서서 걸었다(1배속 확인: 둔덕 위 y 0.0~0.3 로 x 23 → 9).
+        // 이제 참호 동쪽 끝 비탈로 내려가 바닥의 뒤쪽 반(아군은 앞 벽 쪽 z -0.4 에 선다)을 따라 서쪽으로 걷는다. 바닥 너비 1.8 m:
+        // 아군 몸(반지름 0.3) 뒤로 1 m 가 남아 플레이어(반지름 0.35)가 지나간다. x 가 작은 쪽(서쪽)으로 지나치면 다음 점으로.
+        public static Vector3[] TrenchWaypoints = { new Vector3(20.2f, 0f, -0.95f), new Vector3(14f, 0f, -1.3f), new Vector3(7.5f, 0f, -1.25f) };
+        public static float WaypointReach = 1.6f;
         static readonly int SpeedId = Animator.StringToHash("Speed");
 
         FlowDirector director;
@@ -45,7 +51,7 @@ namespace FiveRivers.Narrative
         Leg leg;
         Vector3 start, entry, report, along;
         float pathLength, begunAt, mansuAt = -1f, reportAt;
-        bool viaBank;
+        int waypoint;
         Transform mansu;
         bool saidAsk, saidHead;
         readonly List<Transform> walkers = new List<Transform>();
@@ -147,11 +153,17 @@ namespace FiveRivers.Narrative
                     animator.applyRootMotion = false;
                     animator.speed = WalkSpeed / RegularWalkClipSpeed;
                     animator.Play("Walk_Tired", 0, i * .23f);
+                    // 오르막에서 디딘 발이 땅에 묻히지 않게(2026-11-30) — 고지 합류 병사와 같은 발 맞춤
+                    var feet = animator.GetComponent<AlliedTerrainFootPlacement>();
+                    if (feet == null) feet = animator.gameObject.AddComponent<AlliedTerrainFootPlacement>();
+                    feet.ConfigureWalker(w.transform);
                 }
                 animators.Add(animator);
             }
         }
 
+        public static float FlareAt = 8f;
+        FiveRivers.Combat.FlareDirector flares;
         bool beginNextFrame;
 
         void Update()
@@ -168,8 +180,15 @@ namespace FiveRivers.Narrative
             if (leg == Leg.Up)
             {
                 float progress = playerAlong / (pathLength + BackFromStart);
-                if (!saidAsk && (progress > .35f || Time.time - begunAt > 14f)) { saidAsk = true; subtitles.Say(text.approachRecruitAsk); }
-                if (!saidHead && (progress > .65f || Time.time - begunAt > 24f)) { saidHead = true; subtitles.Say(text.approachEscortHead); }
+                // 2026-11-30 (기획 검토 문제 2): 걷기 FlareAt 초에 먼 골짜기 위로 조명탄 → 곧바로 "숙여라". 걷기에 사건 하나.
+                if (!saidHead && (progress > .65f || Time.time - begunAt > FlareAt))
+                {
+                    saidHead = true;
+                    if (flares == null) flares = FindFirstObjectByType<FiveRivers.Combat.FlareDirector>();
+                    if (flares != null) flares.LaunchApproach();
+                    subtitles.Say(text.approachEscortHead);
+                }
+                if (!saidAsk && saidHead && (progress > .5f || Time.time - begunAt > FlareAt + 7f)) { saidAsk = true; subtitles.Say(text.approachRecruitAsk); }
                 ObjectiveMarker.Set(entry);
                 if (FlatDistance(player.transform.position, entry) <= EntryReach)
                 {
@@ -178,17 +197,23 @@ namespace FiveRivers.Narrative
                     subtitles.Say(text.approachEscortArrive);
                     mansuAt = Time.time + ParkToMansu;
                     reportAt = Time.time;
-                    viaBank = true;
+                    waypoint = 0;
                     if (mansu == null) { var m = GameObject.Find("Ally_1"); if (m != null) mansu = m.transform; }
                     objective.Show(text.approachReport);
                 }
                 return;
             }
 
-            var bank = BankWaypoint;
-            if (ground != null) bank.y = ground.SampleHeight(bank) + ground.transform.position.y;
-            if (viaBank && (FlatDistance(player.transform.position, bank) <= WaypointReach || player.transform.position.x < bank.x - 1f)) viaBank = false;
-            ObjectiveMarker.Set(viaBank ? bank : report);
+            while (waypoint < TrenchWaypoints.Length
+                   && (FlatDistance(player.transform.position, TrenchWaypoints[waypoint]) <= WaypointReach || player.transform.position.x < TrenchWaypoints[waypoint].x - 1f))
+                waypoint++;
+            var next = report;
+            if (waypoint < TrenchWaypoints.Length)
+            {
+                next = TrenchWaypoints[waypoint];
+                if (ground != null) next.y = ground.SampleHeight(next) + ground.transform.position.y;
+            }
+            ObjectiveMarker.Set(next);
             if (FlatDistance(player.transform.position, report) <= ReportReach) Finish(true);
         }
 

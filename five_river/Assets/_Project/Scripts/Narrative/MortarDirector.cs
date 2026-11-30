@@ -13,10 +13,15 @@ namespace FiveRivers.Narrative
     // 떨어지고, 오프닝에 함께 올라온 분대원이 팔을 다친 채 참호 옆에 서 있다(Varco injured_pain_idle). 다가가 F 를 길게
     // 눌러 지혈하면(HoldTask) 박용팔이 그를 뒤로 보내고, 그는 다친 걸음(injured_walk)으로 참호 뒤로 걸어 나간다.
     // 끌기 · 들것 · 1인칭 손 동작은 쓰지 않는다. 시연판 · 전시판에는 없다. 새 사건 · 대사: 기획(D) · 고증 확인 필요.
+    // 2026-11-30 (사용자 지시 "긴장감을 끝까지 유지할수있게", 기획 검토 문제 1): 만수 전사 뒤 정적이 침투 · 박격포 · 부상병으로
+    // 가득 차 애도할 틈이 없었다 → 이 장면을 주 공세 직후 재정비 첫머리로 옮겼다(다쳐도 산다는 작은 안도 → 그 뒤 만수의 죽음).
+    // 탄막 · 지혈 동안은 재정비 시계를 멈춘다(컷신과 같은 방식). 정적 뒤에는 침투만 남는다.
     public sealed class MortarDirector : MonoBehaviour
     {
         public static bool Enabled = true;
         public static float SideOffset = 3.6f, BarrageTimeout = 28f, WalkSpeed = 0.75f, LeaveFar = 18f;
+        // 재정비 시계가 멈춘 동안 지혈을 끝내 하지 않으면 진행이 막힌다 → HoldTimeout 초 뒤 박용팔이 대신 묶고 넘어간다
+        public static float HoldTimeout = 40f;
         public static string PainClip = "Wounded/A_Wounded_PainIdle", WalkClip = "Wounded/A_Wounded_Walk";
 
         FlowDirector director;
@@ -50,12 +55,14 @@ namespace FiveRivers.Narrative
         void OnDestroy()
         {
             if (director != null) director.Flow.SectionChanged -= OnSectionChanged;
+            FreezeClock(false);
             Remove();
         }
 
         void OnSectionChanged(FlowTransition t)
         {
-            if (t.To != FlowSection.Silence) Remove();
+            if (t.To != FlowSection.Regroup && t.To != FlowSection.WestAssault) Remove();
+            if (t.To != FlowSection.Regroup) FreezeClock(false);
         }
 
         public bool Wanted
@@ -63,13 +70,26 @@ namespace FiveRivers.Narrative
             get
             {
                 var flow = director != null ? director.Flow : null;
-                return Enabled && flow != null && flow.IsExpanded && flow.Section == FlowSection.Silence
+                return Enabled && flow != null && flow.IsExpanded && flow.Section == FlowSection.Regroup
                     && text != null && player != null && prefab != null && Resources.Load<AnimationClip>(PainClip) != null;
             }
         }
 
-        // InfiltrationDirector runs this after the fight in the trench, before the silence is reported.
+        // NarrativeDirector runs this at the start of the regroup, before the resupply.
         public IEnumerator Run()
+        {
+            var section = director.Flow.Section;
+            FreezeClock(true);
+            try { yield return RunInner(section); }
+            finally { FreezeClock(false); ObjectiveMarker.Clear(); }
+        }
+
+        void FreezeClock(bool on)
+        {
+            if (director != null) director.HoldClock(this, on);
+        }
+
+        IEnumerator RunInner(FlowSection section)
         {
             subtitles.Say(text.mortarIncoming);
             bool landed = false;
@@ -79,14 +99,15 @@ namespace FiveRivers.Narrative
                 while (!landed && Time.time < until) yield return null;
             }
             else yield return new WaitForSeconds(3f);
-            if (director.Flow.Section != FlowSection.Silence) yield break;
+            if (director.Flow.Section != section) yield break;
 
             SpawnWounded();
             if (wounded == null) yield break;
             subtitles.Say(text.mortarHurt);
             subtitles.Say(text.mortarPark);
             hold.Reset();
-            while (director.Flow.Section == FlowSection.Silence)
+            float holdUntil = Time.time + HoldTimeout;
+            while (director.Flow.Section == section && Time.time < holdUntil)
             {
                 if (director.Flow.Paused) { yield return null; continue; }
                 bool near = Flat(player.transform.position - wounded.position).magnitude <= hold.Reach;

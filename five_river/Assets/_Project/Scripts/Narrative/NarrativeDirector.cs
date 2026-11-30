@@ -209,7 +209,9 @@ namespace FiveRivers.Narrative
                 if (cut) yield return new WaitWhile(() => blanketCut.Playing);
                 else yield return GlanceAtBlanket();
                 yield return new WaitForSeconds(silenceSettleAfterCut);
+                float quietFrom = Time.time;
                 yield return new WaitUntil(() => resupplied);
+                yield return QuietBeforeInfiltration(quietFrom);
                 silence = null;
                 if (infiltration != null && infiltration.TryBegin()) yield break; // 일반판: 정적 끝에 참호 안 침투
                 director.Flow.ReportGoalMet(FlowSection.Silence);
@@ -223,10 +225,21 @@ namespace FiveRivers.Narrative
                 yield return new WaitWhile(() => blanketCut.Playing);
             else yield return GlanceAtBlanket();
             yield return new WaitForSeconds(silenceSettleAfterCall);
+            float quietFrom2 = Time.time;
             yield return new WaitUntil(() => resupplied);
+            yield return QuietBeforeInfiltration(quietFrom2);
             silence = null;
             if (infiltration != null && infiltration.TryBegin()) yield break; // 일반판: 정적 끝에 참호 안 침투
             director.Flow.ReportGoalMet(FlowSection.Silence);
+        }
+
+        // 2026-11-30 (사용자 지시 "긴장감을 끝까지 유지할수있게", 기획 검토 문제 1): 만수의 죽음 뒤 정적은 애도의 쉼표다. 담요 컷 뒤
+        // 적어도 SilenceQuietMin 초는 아무 일도 일어나지 않는다(탄약을 일찍 채워도). 그 고요를 침투가 깬다. 시연판 · 전시판은 그대로.
+        public static float SilenceQuietMin = 14f;
+        IEnumerator QuietBeforeInfiltration(float quietFrom)
+        {
+            if (!director.Flow.IsExpanded || infiltration == null || !InfiltrationDirector.Enabled) yield break;
+            while (Time.time - quietFrom < SilenceQuietMin && director.Flow.Section == FlowSection.Silence) yield return null;
         }
 
         // 2026-11-18: the covered body is what the silence is about (GDD 8), but the only objective on screen sends the

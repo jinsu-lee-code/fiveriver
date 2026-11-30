@@ -354,6 +354,16 @@ namespace FiveRivers.Combat
             return e;
         }
 
+        // 2026-11-30 (침투 재시도): 살아 있는 적 하나를 장부까지 함께 치운다(직접 Destroy 하면 alive 에 끊긴 참조가 남는다)
+        public void Despawn(EnemyAgent e)
+        {
+            if (e == null) return;
+            e.Gone -= OnGone;
+            OnGone(e);
+            e.gameObject.SetActive(false);
+            Destroy(e.gameObject);
+        }
+
         void OnGone(EnemyAgent e)
         {
             alive.Remove(e);

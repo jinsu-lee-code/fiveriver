@@ -15,7 +15,11 @@ namespace FiveRivers.Narrative
     {
         public static bool Enabled = true;
         // 앞 흉벽 모래주머니 줄(z 0.7)이 끊긴 두 자리(x -4.1~-1.3, 1.7~) — 플레이어 제자리(x 0) 양옆. 포 맞아 무너진 자리를 메운다
-        public static Vector3[] Spots = { new Vector3(-2.7f, 0f, 0.75f), new Vector3(2.6f, 0f, 0.75f) };
+        // 2026-11-30 (사용자 지시 "긴장감을 끝까지 유지할수있게", 기획 검토 문제 6): 두 자리 → 한 자리(플레이어 제자리 오른쪽).
+        // 그리고 쌓는 동안 재정비 시계를 멈추지 않는다 — "늦어도 0:52 뒤 적 재공세"가 일할 때만 멈추면 시계를 믿지 않게 된다.
+        // 대신 재정비 상한을 60 → 70초로 늘렸다(FlowConfig.regroupCap, BALANCE 1-5).
+        public static Vector3[] Spots = { new Vector3(2.6f, 0f, 0.75f) };
+        public static bool FreezeWhileFortifying = false;
         public static float SinkBelowGround = 0.05f, StandBack = 1.5f;
         public static string SourceRow = "SM_TD_SandbagRow1m5_A";
 
@@ -66,7 +70,7 @@ namespace FiveRivers.Narrative
         {
             Clear();
             // 흉벽을 쌓는 동안은 재정비 시계를 멈춘다(컷신과 같은 방식) — 재정비 상한 60초(2026-11-28 지시)를 깎지 않는다
-            FreezeClock(true);
+            if (FreezeWhileFortifying) FreezeClock(true);
             subtitles.Say(text.fortifyPark);
             for (int i = 0; i < Spots.Length; i++)
             {
@@ -92,13 +96,9 @@ namespace FiveRivers.Narrative
             if (placed.Count == Spots.Length) subtitles.Say(text.fortifyDone);
         }
 
-        bool frozen; float clockBefore = 1f;
         void FreezeClock(bool on)
         {
-            if (director == null || on == frozen) return;
-            frozen = on;
-            if (on) { clockBefore = director.ClockScale; director.ClockScale = 0f; }
-            else director.ClockScale = clockBefore;
+            if (director != null) director.HoldClock(this, on);
         }
 
         void Place(Vector3 spot)

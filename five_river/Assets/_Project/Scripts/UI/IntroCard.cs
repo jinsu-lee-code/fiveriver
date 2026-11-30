@@ -19,6 +19,9 @@ namespace FiveRivers.UI
         Image black;
         TMP_Text[] lines;
         TMP_Text skipHint;
+        // 2026-11-30 (기획 검토 문제 5): 티저가 방금 "경상북도 칠곡군 다부동"을 보여 줬으면 날짜 한 줄만 (장소 · 설명은 비운다)
+        TMP_Text place, context;
+        string placeText, contextText;
         Action beginRun;
         InputGate gate;
         bool begun;
@@ -48,6 +51,8 @@ namespace FiveRivers.UI
                 Label(root, "Place", text.introPlace, serif, 32f, UiStyle.Dim, new Vector2(0f, 0f), new Vector2(1400f, 50f), 6f),
                 Label(root, "Context", text.introContext, sans, 26f, UiStyle.Dim, new Vector2(0f, -100f), new Vector2(1400f, 110f), 0f),
             };
+            card.place = card.lines[1]; card.context = card.lines[2];
+            card.placeText = text.introPlace; card.contextText = text.introContext;
             card.timeline.Lines = card.lines.Length;
             card.skipHint = Label(root, "Skip", text.introSkip, sans, 20f, UiStyle.Dim, Vector2.zero, new Vector2(400f, 40f), 0f);
             var skipRt = card.skipHint.rectTransform;
@@ -67,6 +72,10 @@ namespace FiveRivers.UI
             this.beginRun = beginRun;
             this.gate = gate;
             begun = false;
+            bool dateOnly = TeaserVideo.PlayedThisLaunch;
+            if (place != null) place.text = dateOnly ? "" : placeText;
+            if (context != null) context.text = dateOnly ? "" : contextText;
+            timeline.Lines = dateOnly ? 1 : lines.Length;
             timeline.Restart();
             Playing = true;
             gameObject.SetActive(true);

@@ -172,6 +172,7 @@ namespace FiveRivers.Narrative
             {
                 for (float t = 0f; t < wait; t += Time.deltaTime) yield return null;
                 if (director.Flow.Section != FlowSection.Regroup || westBeat == null || mansuSpeaking) break;
+                if (mortarRunning) { yield return null; continue; }   // 탄막 · 지혈 중에는 손짓하지 않는다
                 wait = 1f;   // 지금은 할 수 없거나 할 필요가 없다: 조금 뒤 다시 본다
                 if (director.Flow.Paused || CutsceneRig.Running > 0 || !player.Gate.CanAct) continue;
                 var pivot = player.CameraPivot;
@@ -286,8 +287,24 @@ namespace FiveRivers.Narrative
             Debug.LogError("Western trench rifleman Ally_1 is missing.", this);
         }
 
+        public static float MortarAfterRegroupStart = 2.2f;
+        bool mortarRunning;
+
         IEnumerator RegroupDialogue()
         {
+            // 2026-11-30 (사용자 지시 "긴장감을 끝까지 유지할수있게", 기획 검토 문제 1): 주 공세가 물러간 직후 박격포 탄막과 부상병 지혈.
+            // 부상병은 살아서 걸어 나간다 — 먼저 안심시키고, 만수의 죽음은 그 뒤에 온다. 탄막 동안 재정비 시계는 멈춘다(MortarDirector).
+            if (mortar != null)
+            {
+                yield return new WaitForSeconds(MortarAfterRegroupStart);
+                if (mortar.Wanted)
+                {
+                    mortarRunning = true;
+                    yield return mortar.Run();
+                    mortarRunning = false;
+                    if (director.Flow.Section == FlowSection.Regroup && !resupplied) objective.Show(text.objectiveRegroupSupply);
+                }
+            }
             // 2026-11-29 (사용자 지시 "최만수가 죽었을때 … 슬픈감정이 느껴지게"): 편지 이야기를 놓치면 전사 장면의 편지가 아무 뜻이 없다.
             // 시연판 재정비는 짧아(보급 뒤 14 m) 영상용 통플레이도 닿지 못했다 — 재정비가 MansuTalkLate 초 남으면 그가 먼저 말을 건다(자막).
             yield return new WaitUntil(() => resupplied || RegroupLate());

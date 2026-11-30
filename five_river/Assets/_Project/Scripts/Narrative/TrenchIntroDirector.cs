@@ -100,7 +100,8 @@ namespace FiveRivers.Narrative
             if (director.Flow.Section != FlowSection.Tutorial) { opening = null; yield break; }
             subtitles.Say(text.introLeaderWake);
             // 2026-11-29 (사용자 지시 "스토리가 있는지 안 느껴지는 부분을 고쳐놓기"): 왜 이 능선을 지키는지 처음에 한 번 말한다
-            subtitles.Say(text.introLeaderWhy);
+            // 2026-11-30 (기획 검토 문제 5): 티저가 이번 실행에서 나왔으면 대구 · 부산은 이미 들었다 → 작은 말로
+            subtitles.Say(FiveRivers.UI.TeaserVideo.PlayedThisLaunch ? text.introLeaderWhyAfterTeaser : text.introLeaderWhy);
             subtitles.Say(text.introLeaderPractice);
             // 2026-11-29 (사용자 지시 "손짓 애니메이션도 만들어서 넣어" · "글이나 대사 없어도 이해가 되는 부분으로 구성해"):
             // "놈들은 어두울 때 온다"에 맞춰 옆의 박용팔이 적이 올 골짜기를 방향 수신호로 가리킨다.
