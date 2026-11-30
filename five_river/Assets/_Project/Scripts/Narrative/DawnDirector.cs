@@ -27,6 +27,7 @@ namespace FiveRivers.Narrative
         public DawnTruckSequence TruckSequence => truckSequence;
         public Transform Truck => truckSequence != null ? truckSequence.transform : null;
         public Transform TruckStop => truckArrivalStop;
+        public GameObject ReinforcementPrefab => reinforcementPrefab; // 2026-11-30 전체판 오프닝 · 부상병도 같은 학도병
         public Vector3 DawnLightEuler => dawnLightEuler;
         public Transform TaeSeok => director.Flow.IsExpanded ? climber : truckSequence != null ? truckSequence.JoinedLead : walkers.Count > 0 ? walkers[0] : null;
         [SerializeField] FiveRivers.Data.GameText.Line arrivalNarration = new FiveRivers.Data.GameText.Line
@@ -68,6 +69,8 @@ namespace FiveRivers.Narrative
             if (director.Flow.IsExpanded)
             {
                 (hill = gameObject.AddComponent<HillAssaultDirector>()).Configure(director, this, points, view);
+                // 2026-11-30 전체판 오프닝: 학도병 보충 행렬과 참호로 올라오기 (ApproachDirector, 시연판은 스스로 건너뜀)
+                gameObject.AddComponent<ApproachDirector>().Configure(director, points, reinforcementPrefab, view);
                 gameObject.AddComponent<SummitDawnDirector>().Configure(director, FindFirstObjectByType<FiveRivers.Combat.PlayerController>(), this, FindFirstObjectByType<FiveRivers.UI.ObjectiveDisplay>());
             }
             nightLight = moon.color;

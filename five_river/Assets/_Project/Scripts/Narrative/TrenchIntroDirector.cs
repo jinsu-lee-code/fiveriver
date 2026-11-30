@@ -95,6 +95,8 @@ namespace FiveRivers.Narrative
         IEnumerator Opening()
         {
             yield return new WaitForSecondsRealtime(openingDelay);
+            // 2026-11-30 전체판 오프닝: 보충병과 참호로 올라와 제자리에 선 뒤에 분대장이 말을 건다
+            while (ApproachDirector.Active) yield return null;
             if (director.Flow.Section != FlowSection.Tutorial) { opening = null; yield break; }
             subtitles.Say(text.introLeaderWake);
             // 2026-11-29 (사용자 지시 "스토리가 있는지 안 느껴지는 부분을 고쳐놓기"): 왜 이 능선을 지키는지 처음에 한 번 말한다

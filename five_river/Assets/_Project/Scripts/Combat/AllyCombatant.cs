@@ -223,7 +223,10 @@ namespace FiveRivers.Combat
             && playerHealth.Current > 0f && Time.timeScale > 0f
             && (director.Flow.Section == FlowSection.Scout || director.Flow.Section == FlowSection.Assault
                 || director.Flow.Section == FlowSection.WestAssault
-                || director.Flow.Section == FlowSection.HillAssault && !Advancing);
+                || director.Flow.Section == FlowSection.HillAssault && !Advancing
+                || ExtraFight);
+        // 2026-11-30 전체판 참호 안 침투(InfiltrationDirector): 정적 구간이지만 참호의 아군도 응사한다.
+        public static bool ExtraFight;
 
         // Halted on the hill assault (expanded run) while the fight is on: kneel and watch the ridge.
         // Only once he has moved off: before the first move he stands ready in the trench, as before.

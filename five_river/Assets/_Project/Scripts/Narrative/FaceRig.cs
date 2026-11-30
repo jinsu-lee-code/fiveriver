@@ -32,6 +32,8 @@ namespace FiveRivers.Narrative
         float speakTime, mouthLimit = 1f;
         readonly float[] shown = { -1f, -1f, -1f, -1f, -1f, -1f };
 
+        // 2026-11-29 (사용자 지시 "최만수가 죽었을때 … 슬픈감정이 느껴지게"): 0~1, 깜빡임보다 우선해 눈을 감긴다(전사 연출의 두 번째 컷). 새 회차에 0.
+        public float EyesShut { get; set; }
         public bool Speaking => track != null;
         public MouthPose Mouth => follower.Current;
         public FaceModel Model => model;
@@ -127,6 +129,7 @@ namespace FiveRivers.Narrative
             float eyes = 0f;
             if (blinkL >= 0 || blinkR >= 0)
                 eyes = blink.Step(Time.deltaTime, config.blinkInterval.x, config.blinkInterval.y, config.blinkLength.x, config.blinkLength.y);
+            if (EyesShut > eyes) eyes = EyesShut;
             Apply(mouth.Scaled(mouthLimit), eyes, false);
         }
 

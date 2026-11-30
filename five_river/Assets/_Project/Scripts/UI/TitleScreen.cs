@@ -20,6 +20,8 @@ namespace FiveRivers.UI
         [SerializeField] float inputDelay = 1.5f; // 결과 화면에서 막 돌아왔을 때 실수로 시작하지 않게
 
         TMP_Text soundSetting;
+        TMP_Text quitHint;
+        bool confirmingQuit;
         IntroCard intro;
         float shownAt;
         bool wasTitle;
@@ -39,6 +41,7 @@ namespace FiveRivers.UI
             operatorHint.gameObject.SetActive(ShowsOperatorHint(director != null && director.Flow != null && director.Flow.IsExpanded));
             soundSetting = GameSoundSetting.AddRowBelow(startPrompt);
             AddTagline();
+            AddQuitHint();
             var canvas = GetComponentInParent<Canvas>();
             if (canvas != null) intro = IntroCard.Create(canvas.rootCanvas.transform, canvas.rootCanvas.GetComponent<UiFonts>(), text);
         }
@@ -88,6 +91,38 @@ namespace FiveRivers.UI
             rect.anchoredPosition = subtitle.rectTransform.anchoredPosition + new Vector2(0f, -subtitle.fontSize * 2.1f);
         }
 
+        // 2026-11-29 (사용자 지시 "빌드 했을때 게임내에서 게임 종료나 음향조절가능한 기능들을 집어넣고"): 오른쪽 아래 구석의 조용한 "Esc 게임 종료" 안내.
+        // Esc 를 누르면 같은 자리에 확인 문구가 뜨고, Enter 는 종료 · Esc 는 취소.
+        void AddQuitHint()
+        {
+            quitHint = Instantiate(subtitle, subtitle.transform.parent);
+            quitHint.name = "QuitHint";
+            quitHint.fontStyle = FontStyles.Normal;
+            quitHint.fontSize = 20f;
+            quitHint.characterSpacing = 1f;
+            quitHint.alignment = TextAlignmentOptions.BottomRight;
+            quitHint.textWrappingMode = TextWrappingModes.NoWrap;
+            quitHint.color = UiStyle.Dim;
+            var rect = quitHint.rectTransform;
+            rect.anchorMin = new Vector2(1f, 0f);
+            rect.anchorMax = new Vector2(1f, 0f);
+            rect.pivot = new Vector2(1f, 0f);
+            rect.sizeDelta = new Vector2(620f, 40f);
+            rect.anchoredPosition = new Vector2(-40f, 30f);
+            quitHint.text = HintText;
+        }
+
+        static readonly string HintText = UiStyle.Key("Esc") + " 게임 종료";
+
+        void SetQuitConfirm(bool on)
+        {
+            if (confirmingQuit == on) return;
+            confirmingQuit = on;
+            if (quitHint == null) return;
+            quitHint.text = on ? GameQuit.ConfirmLabel : HintText;
+            quitHint.color = on ? UiStyle.Accent : UiStyle.Dim;
+        }
+
         // 2026-11-29: 시작 화면 시선 — 참호를 따라 오른쪽 앞(소총수 · 분대장이 들판을 겨누는 쪽)과 들판, 조명탄이 함께 보이게.
         // 시작 화면에서는 입력이 잠겨 있고, 회차가 시작되면 시작 위치 · 방향으로 돌아간다(RunCoordinator.Restore).
         public static readonly Vector3 TitleLook = new Vector3(9f, 0.4f, 7f);
@@ -113,8 +148,17 @@ namespace FiveRivers.UI
 
             group.alpha = Mathf.MoveTowards(group.alpha, isTitle ? 1f : 0f, Time.unscaledDeltaTime * 2f);
             group.blocksRaycasts = isTitle;
-            if (!isTitle) return;
-            if (intro != null && intro.Playing) return; // 컷씬이 시작 키를 받는다
+            if (!isTitle) { SetQuitConfirm(false); return; }
+            if (intro != null && intro.Playing) { SetQuitConfirm(false); return; } // 컷씬이 시작 키를 받는다
+            var quitKb = Keyboard.current;
+            if (confirmingQuit)
+            {
+                // 확인 중에는 시작 키가 시작이 아니라 종료 · 취소다
+                if (quitKb != null && (quitKb.enterKey.wasPressedThisFrame || quitKb.numpadEnterKey.wasPressedThisFrame)) GameQuit.Quit();
+                else if (quitKb != null && quitKb.escapeKey.wasPressedThisFrame) SetQuitConfirm(false);
+                return;
+            }
+            if (quitKb != null && quitKb.escapeKey.wasPressedThisFrame) { SetQuitConfirm(true); return; }
             if (GameSoundSetting.HandleInput(soundSetting)) return;
 
             float pulse = 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 2.4f);

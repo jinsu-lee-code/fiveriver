@@ -32,6 +32,9 @@ namespace FiveRivers.Audio
         readonly Dictionary<string, int> lastVariant = new Dictionary<string, int>();
         readonly Dictionary<string, float> lastPlayed = new Dictionary<string, float>();
         AudioSource ambience, music, voice, breath;
+        // 2026-11-29 (사용자 지시 "최만수가 죽었을때 … 슬픈감정이 느껴지게"): 회상 음악 — 전투 음악과 따로, 그 아래로 천천히 올라온다
+        AudioSource mourning;
+        float mournUntil, mournLevel;
         float sprintTime, breathLevel;
         bool clipRemovePending;
         AudioSource tankEngine, tankDamage, tankTurret;
@@ -71,6 +74,9 @@ namespace FiveRivers.Audio
             for (int i = 0; i < poolSize; i++) pool.Add(NewSource("OneShot_" + i, transform));
             ambience = NewSource("Ambience", transform);
             music = NewSource("Music", transform);
+            mourning = NewSource("Mourning", transform);
+            mourning.loop = true;
+            mourning.spatialBlend = 0f;
             voice = NewSource("Voice", transform);
             breath = NewSource("Breath", transform);
             earRing = NewSource("EarRing", transform);
@@ -253,7 +259,8 @@ namespace FiveRivers.Audio
                 source.volume = BusVolume(entry.bus) * entry.volume * duckable * (gain > 0f ? gain : 1f);
             }
             ambience.volume = Volume("amb") * VolumeOf(ambience.clip) * duck;
-            music.volume = Volume("bgm") * VolumeOf(music.clip);
+            UpdateMourning();
+            music.volume = Volume("bgm") * VolumeOf(music.clip) * (1f - MournMusicDip * mournLevel);
             tankEngine.volume = Volume("sfx") * VolumeOf(tankEngine.clip) * duck;
             tankDamage.volume = Volume("sfx") * VolumeOf(tankDamage.clip) * duck;
             tankTurret.volume = Volume("sfx") * VolumeOf(tankTurret.clip) * duck;
@@ -428,7 +435,9 @@ namespace FiveRivers.Audio
                 case "ui": v = config.ui; break;
                 default: v = config.sfx; break;
             }
-            return v * config.master;
+            // 2026-11-29 (사용자 지시 "빌드 했을때 게임내에서 게임 종료나 음향조절가능한 기능들을 집어넣고"): 사용자 설정의 음악 · 효과음 배율.
+            // 전체 소리는 AudioListener.volume 에서 한 번만 적용된다(UserAudioSettings) — 여기서 곱하지 않는다.
+            return v * config.master * UserAudioSettings.BusScale(bus);
         }
 
         float BusVolume(SoundBus bus)
@@ -548,8 +557,41 @@ namespace FiveRivers.Audio
             if (voice.clip != null) subtitles.ExtendCurrent(voice.clip.length + 0.3f);
         }
 
+        // ---- 2026-11-29: 회상 음악 (최만수 전사) ----
+        // 그가 쓰러지는 순간부터 seconds 초: 회상 곡(BGM_Remembrance)이 MournRise 초에 걸쳐 올라오고 전투 음악은 그만큼 빠진다.
+        // 끝나거나 서쪽 공세 · 정적 밖으로 넘어가면 MournFall 초에 걸쳐 잦아든다. 시작 화면으로 가면 바로 멎는다.
+        public static float MournRise = 3f, MournFall = 6f, MournMusicDip = 0.9f, MournGain = 0.85f;
+        public bool Mourning => mournLevel > 0f;
+
+        public void Mourn(float seconds)
+        {
+            mournUntil = Time.unscaledTime + Mathf.Max(0f, seconds);
+            if (mourning.isPlaying) return;
+            var e = library.Find("BGM_Remembrance");
+            var clip = e != null ? Pick(e) : null;
+            if (clip == null) return;
+            mourning.clip = clip;
+            mourning.time = 0f;
+            mourning.volume = 0f;
+            mourning.Play();
+        }
+
+        void UpdateMourning()
+        {
+            if (mourning == null || !mourning.isPlaying) { mournLevel = 0f; return; }
+            var section = director.Flow.Section;
+            bool keep = Time.unscaledTime < mournUntil && (section == FlowSection.WestAssault || section == FlowSection.Silence);
+            float target = keep ? 1f : 0f;
+            mournLevel = Mathf.MoveTowards(mournLevel, target, Time.unscaledDeltaTime / (keep ? MournRise : MournFall));
+            mourning.volume = Volume("bgm") * VolumeOf(mourning.clip) * MournGain * mournLevel * mournLevel;
+            if (!keep && mournLevel <= 0f) mourning.Stop();
+        }
+
         void ClearTransientAudio()
         {
+            if (mourning != null) mourning.Stop();
+            mournLevel = 0f;
+            mournUntil = 0f;
             foreach (var source in pool) source.Stop();
             poolEntries.Clear();
             StopVoice();

@@ -263,6 +263,13 @@ namespace FiveRivers.Combat
             // 2026-11-29 (최종 검수): 몸통 캡슐(이름 있는 아군과 같은 레이어 0)은 남긴다 — 플레이어가 몸을 뚫고 지나가거나 탄이 몸을 지나 뒤의 적을 맞히지 않게
             var keep = go.GetComponent<CapsuleCollider>();
             foreach (var collider in go.GetComponentsInChildren<Collider>(true)) if (collider != keep) DestroyImmediate(collider);
+            // 2026-11-29 (시연 영상 통플레이): 재정비에 x −3.9 에서 무릎 쏴 하는 소총수가 1.8 m 참호를 막아 최만수에게 가지 못했다(사람이 해도 같다).
+            // 캡슐은 탄 · 사격 군기 판정에 그대로 쓰고, 플레이어 몸(CharacterController)과만 부딪히지 않게 한다 — 곁을 비집고 지나간다.
+            if (keep != null && playerHealth != null)
+            {
+                var playerBody = playerHealth.GetComponent<CharacterController>();
+                if (playerBody != null) Physics.IgnoreCollision(keep, playerBody, true);
+            }
             foreach (var body in go.GetComponentsInChildren<Rigidbody>(true)) DestroyImmediate(body);
             var anim = go.GetComponentInChildren<Animator>(true);
             var weapon = go.transform.Find("AlliedM1");
@@ -294,7 +301,7 @@ namespace FiveRivers.Combat
         {
             var flow = director.Flow;
             return flow.IsRunning && !flow.Paused && !flow.CombatLocked && Time.timeScale > 0f && playerHealth.Current > 0f
-                && IsFightSection(flow.Section) && !owner.HoldFire && CutsceneRig.Running == 0;
+                && (IsFightSection(flow.Section) || AllyCombatant.ExtraFight) && !owner.HoldFire && CutsceneRig.Running == 0;
         }
 
         void Update()

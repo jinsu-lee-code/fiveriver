@@ -25,6 +25,12 @@ namespace FiveRivers.Data
         // 재정비 상한(서쪽 공세)이 15초 남았는데 아직 보충 · 최만수에게 가는 중이면: 화면의 남은 시간과 소리가 맞물린다
         public Line regroupHurry = new Line { speaker = "분대장", text = "놈들 다시 온다! 서둘러!", duration = 2.2f };
 
+        // 2026-11-29 (사용자 지시 "최만수가 죽었을때 지금 별감정이 안느껴지니까 슬픈감정이 느껴지게 설계해놔"): 서쪽 공세가 멎은 뒤
+        // 바닥에 떨어진 그의 편지를 줍는 순간. 박용팔의 한 줄은 주 공세 때 그가 만수에게 한 말("편지는 살아서 부쳐야제")을 받는다.
+        // 새로 쓴 문구: 기획(D) 확인 필요.
+        public string objectiveMansuLetter = "만수의 편지";
+        public Line parkLetterLine = new Line { speaker = "박용팔", text = "…그 편지, 니가 살아서 부쳐라.", duration = 3.4f };
+
         [Header("전차: 쏜 자리가 정면에서 50° 밖이어야 옆면 (TankHitJudge)")]
         public string objectiveTankFront = "아직 전차 정면이다 · 옆으로 더 돌아라";
         public Line tankFrontWarn = new Line { speaker = "분대장", text = "아직 정면이다! 더 돌아! 옆구리가 보일 때까지!", duration = 3.0f };

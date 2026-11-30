@@ -25,6 +25,9 @@ namespace FiveRivers.Data
             new Speaker { speaker = "최만수", actor = "Ally_1" },
             new Speaker { speaker = "탄약수", actor = "Ally_3" },
             new Speaker { speaker = "윤태석", actor = "학도병 윤태석" },
+            // 2026-11-30 전체판 오프닝(ApproachDirector): 앞선 보충병이 인솔 병장, 둘째가 말을 거는 보충병
+            new Speaker { speaker = "인솔 병장", actor = "보충병_1" },
+            new Speaker { speaker = "보충병", actor = "보충병_2" },
         };
 
         [Tooltip("음성이 없을 때 자막 표시 시간 중 말하는 데 쓰는 비율 (끝에 읽을 틈을 남김)")]

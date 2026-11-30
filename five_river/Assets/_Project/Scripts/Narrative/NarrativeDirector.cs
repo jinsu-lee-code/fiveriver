@@ -41,6 +41,10 @@ namespace FiveRivers.Narrative
         bool regroupHurrySaid;  // 2026-11-29: 재정비 상한 15초 전 분대장의 재촉 (재정비마다 한 번)
         bool tankFrontLineSaid; // 2026-11-29: 정면에서 쏘려 할 때 분대장의 한 줄 (전차 시도마다 한 번)
         bool resupplied;
+        InfiltrationDirector infiltration;
+        FortifyDirector fortify;
+        MortarDirector mortar;
+        public MortarDirector Mortar => mortar;
         Coroutine silence;
         WeaponHolder weapons;
         TankEntranceDirector tankEntrance;
@@ -97,6 +101,10 @@ namespace FiveRivers.Narrative
             blanketCut.Configure(director, player);
             // opening of the run: squad leader's first words, the "hold your place" beat and the facing guide (2026-11-26)
             gameObject.AddComponent<TrenchIntroDirector>().Configure(director, subtitles, objective, text, points);
+            // 2026-11-30 전체판: 정적 끝의 참호 안 침투
+            (infiltration = gameObject.AddComponent<InfiltrationDirector>()).Configure(director, subtitles, objective, text);
+            (fortify = gameObject.AddComponent<FortifyDirector>()).Configure(director, player, subtitles, objective, text);
+            (mortar = gameObject.AddComponent<MortarDirector>()).Configure(director, player, subtitles, objective, text);
         }
 
         void OnRetry(FlowCheckpoint checkpoint)
@@ -203,6 +211,7 @@ namespace FiveRivers.Narrative
                 yield return new WaitForSeconds(silenceSettleAfterCut);
                 yield return new WaitUntil(() => resupplied);
                 silence = null;
+                if (infiltration != null && infiltration.TryBegin()) yield break; // 일반판: 정적 끝에 참호 안 침투
                 director.Flow.ReportGoalMet(FlowSection.Silence);
                 yield break;
             }
@@ -216,6 +225,7 @@ namespace FiveRivers.Narrative
             yield return new WaitForSeconds(silenceSettleAfterCall);
             yield return new WaitUntil(() => resupplied);
             silence = null;
+            if (infiltration != null && infiltration.TryBegin()) yield break; // 일반판: 정적 끝에 참호 안 침투
             director.Flow.ReportGoalMet(FlowSection.Silence);
         }
 

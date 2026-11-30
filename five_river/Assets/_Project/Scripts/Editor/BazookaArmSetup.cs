@@ -19,10 +19,14 @@ namespace FiveRivers.EditorTools
     {
         const string Source = "../source/characters/fp_arms_tripo_20261123/work";
         const string Dir = "Assets/_Project/Art/Models/Characters/ROK_Arms/TripoArms";
-        static readonly Vector3 LeftGripShift = new Vector3(-0.0302f, -0.0087f, 0.0058f), RightGripShift = new Vector3(0.0359f, 0.0113f, 0.0105f);
+        // 2026-11-29 (사용자 지시 "손도 너무크고 사람손이라고 느껴지는 요소가 적은거 같으니까 고치고"): 팔 배율 1.9 → 1.55 에 맞춰 다시 잡음.
+        // 전 값 (-0.0302, -0.0087, 0.0058) / (0.0359, 0.0113, 0.0105) 은 1.9 용: 손이 작아지면 손목에서 손바닥 가운데까지(1.9 에서
+        // 9.3 / 9.1 cm)가 줄어 손이 손잡이 뒤 · 아래로 빠진다. 손바닥 가운데가 같은 자리에 오게 앞으로 1.7 cm, 손바닥 두께가 준 만큼
+        // 손잡이 쪽으로 0.9 / 1.0 cm, 그리고 작아진 손이 손잡이 가운데를 쥐게 위로 5 / 1 cm(앞 손잡이 y -0.24~-0.06, 권총 손잡이 -0.24~-0.13).
+        static readonly Vector3 LeftGripShift = new Vector3(-0.0216f, 0.0413f, 0.0229f), RightGripShift = new Vector3(0.0256f, 0.0213f, 0.0272f);
         // (2026-11-24, pass 2: refitted at armScale 1.9 - the 2026-11-23 values plus what ClaudeHandProbe.Measure then measured
         // from the closed fingers' loop to each grip's axis, with the loop 8.6 cm from the palm's bones: left 2.6 cm, right 1.2 cm)
-        const float ArmScale = 1.9f;
+        const float ArmScale = 1.55f;   // 2026-11-29 (같은 지시): 전 1.9 — 까닭은 BazookaPresentation.armScale 주석
         static readonly Vector3 HipViewPosition = BazookaHipHands20261127.HipPosition, HipViewEuler = BazookaHipHands20261127.HipEuler; // 2026-11-27: was (0.20, -0.16, 0.24) / (8, -4, 10)
         // (2026-11-23 grip pose: moved out by 3.3 / 4.4 cm, so the palm's skin, not its bones, lies on the grip: the grips are
         // 6.6 / 7.4 cm across, the palm 3-4 cm thick to its bone, all measured in play by fitting the grip's cross-section)
@@ -97,6 +101,8 @@ namespace FiveRivers.EditorTools
             curl.left.axisDepth = 0.064f; curl.right.axisDepth = 0.076f;
             // (pass 2) the palm's thickness grows with armScale 1.9 / 1.25, less the slimmer retarget: 3.2 + 4.7 cm, 3.7 + 5.6 cm
             curl.left.axisDepth = 0.079f; curl.right.axisDepth = 0.093f;
+            // 2026-11-29 (사용자 지시 "손도 너무크고"): 팔 배율 1.55 — 손잡이 반지름은 그대로, 손바닥 두께만 배율대로: 3.2 + 3.8 cm, 3.7 + 4.6 cm
+            curl.left.axisDepth = 0.0703f; curl.right.axisDepth = 0.0827f;
             curl.left.trigger = null;
             curl.right.trigger = curl.right.space != null ? TriggerPoint(curl.right.space) : null;
             // the thumb stood straight out past the grip at the first values (12, 26, 24)
@@ -201,7 +207,7 @@ namespace FiveRivers.EditorTools
 
         // The launcher's signed distance round a grip (the fingers close on it), baked from its own mesh: a cube of
         // `half` either side of the grip's wrist target, `cell` apart, inside negative (by the nearest face's side).
-        static GripField BakeField(Transform space, Vector3 near, string path, float half = 0.14f, float cell = 0.006f, float limit = 0.04f)
+        internal static GripField BakeField(Transform space, Vector3 near, string path, float half = 0.14f, float cell = 0.006f, float limit = 0.04f)
         {
             var c = space.InverseTransformPoint(near);
             var tris = new System.Collections.Generic.List<(Vector3 a, Vector3 b, Vector3 d, Vector3 n, Vector3 centre, float reach)>();
@@ -603,8 +609,41 @@ namespace FiveRivers.EditorTools
                 mat.SetTextureScale("_DetailAlbedoMap", new Vector2(SkinMicroTiling, SkinMicroTiling));
                 mat.EnableKeyword("_DETAIL_MULX2");
             }
+            UseHumanHands(mat);
             EditorUtility.SetDirty(mat);
             return mat;
+        }
+
+        // 2026-11-29 (사용자 지시 "손도 너무크고 사람손이라고 느껴지는 요소가 적은거 같으니까 고치고"): 손이 매끈한 분홍 마네킹으로 보였다.
+        // source/characters/fp_arms_tripo_20261123/human_hands_20261129.py 가 위 세 장에 마디 주름 · 손톱 · 힘줄 · 탄 피부색 · 때를
+        // 그려 넣어 *_Human.png 로 따로 저장한다(원본은 그대로). 그 파일이 있으면 재질이 그쪽을 쓴다. 피부결 디테일 노멀은 0.7 → 0.5
+        // (팔이 작아져 같은 타일 수가 더 촘촘하게 보이고, 그려 넣은 주름을 덮지 않게).
+        public const float HumanSkinMicroStrength = 0.5f;
+
+        [MenuItem("FiveRivers/Setup/Bazooka Arms Human Hands 20261129")]
+        public static void ApplyHumanHands()
+        {
+            var mat = AssetDatabase.LoadAssetAtPath<Material>($"{Dir}/M_CH_ROK_Arms_Tripo.mat");
+            if (mat == null) { Debug.LogError("[BazookaArmSetup] M_CH_ROK_Arms_Tripo.mat not found"); return; }
+            Debug.Log(UseHumanHands(mat) ? "[BazookaArmSetup] human hand textures on" : "[BazookaArmSetup] *_Human.png not found: run human_hands_20261129.py first");
+            EditorUtility.SetDirty(mat); AssetDatabase.SaveAssets();
+        }
+
+        static bool UseHumanHands(Material mat)
+        {
+            string b = $"{Dir}/T_CH_ROK_Arms_Tripo_BaseColor_Human.png", n = $"{Dir}/T_CH_ROK_Arms_Tripo_Normal_Human.png", m = $"{Dir}/T_CH_ROK_Arms_Tripo_MetallicSmoothness_Human.png";
+            if (!File.Exists(b) || !File.Exists(n) || !File.Exists(m)) return false;
+            AssetDatabase.Refresh();
+            Import(b, true, false); Import(n, false, true); Import(m, false, false);
+            var baseMap = AssetDatabase.LoadAssetAtPath<Texture2D>(b);
+            mat.SetTexture("_BaseMap", baseMap); if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", baseMap);
+            mat.SetTexture("_BumpMap", AssetDatabase.LoadAssetAtPath<Texture2D>(n));
+            mat.SetTexture("_MetallicGlossMap", AssetDatabase.LoadAssetAtPath<Texture2D>(m));
+            mat.SetFloat("_DetailNormalMapScale", HumanSkinMicroStrength);
+            // 피부결 마스크: 원본은 팔뚝 맨살의 알파가 0 이라 팔뚝에만 피부결이 없었다(손목에 경계가 보임). 새 마스크는 맨살 전체, 손톱은 뺌
+            string k = $"{Dir}/T_CH_ROK_Arms_Tripo_SkinMask_Human.png";
+            if (File.Exists(k)) { Import(k, false, false); mat.SetTexture("_DetailMask", AssetDatabase.LoadAssetAtPath<Texture2D>(k)); }
+            return true;
         }
 
         static void Import(string path, bool srgb, bool normal)

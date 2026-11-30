@@ -538,3 +538,23 @@ MonoBehaviour:
     maxDistance: 420
     loop: 0
     cooldown: 4
+  - id: BGM_Remembrance
+    clips:
+    - {fileID: 8300000, guid: a1511562dfbb33d4791752791463b5d7, type: 3}
+    bus: 2
+    volume: 0.8
+    pitchVariance: 0
+    spatial: 0
+    maxDistance: 120
+    loop: 1
+    cooldown: 0
+  - id: SFX_Letter_Pickup
+    clips:
+    - {fileID: 8300000, guid: adb49328753c0494c9e4d4c217442c36, type: 3}
+    bus: 0
+    volume: 0.7
+    pitchVariance: 0
+    spatial: 0
+    maxDistance: 120
+    loop: 0
+    cooldown: 0

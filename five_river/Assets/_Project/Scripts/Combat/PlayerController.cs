@@ -23,7 +23,7 @@ namespace FiveRivers.Combat
         // The dawn counterattack opens a single crossing at the east end of the trench.
         float? hillExitX;
         public void SetHillExit(float? x) => hillExitX = x;
-
+        public const float HillExitWest = 10f; // 출구 x 에서 서쪽(전차 자리 쪽)으로 열리는 폭
         CharacterController body;
         float pitch;
         float recoil;
@@ -99,7 +99,9 @@ namespace FiveRivers.Combat
             {
                 float t = (frontLineZ - before.z) / movement.z;
                 float crossingX = before.x + movement.x * t;
-                bool inHillExit = hillExitX.HasValue && Mathf.Abs(crossingX - hillExitX.Value) <= 4f;
+                // 2026-11-30 (실제 플레이: 전차 자리에서 출구 표시로 비스듬히 가면 x≈21 에서 약 20초 막힘): 통과 구간을
+                // 전차 자리(둔덕, 출구 x-6) 쪽으로 넓힌다. 오른쪽은 그대로 +4.
+                bool inHillExit = hillExitX.HasValue && crossingX >= hillExitX.Value - HillExitWest && crossingX <= hillExitX.Value + 4f;
                 if (!inHillExit && (!allowSidePassage || (crossingX >= frontLineX.x && crossingX <= frontLineX.y)))
                     movement.z = frontLineZ - before.z;
             }

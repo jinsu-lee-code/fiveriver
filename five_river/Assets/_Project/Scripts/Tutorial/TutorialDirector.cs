@@ -131,7 +131,10 @@ namespace FiveRivers.Tutorial
         {
             var flow = director.Flow;
             // 첫 안내는 분대장의 첫 대사를 들은 뒤에 띄운다 (TutorialConfig.promptDelay). 그동안 정체 시간도 세지 않는다.
-            bool inTutorial = active && flow.Section == FlowSection.Tutorial && flow.SectionTime >= config.promptDelay;
+            // 2026-11-30 전체판 오프닝(보충병과 참호로 올라오기) 동안은 안내를 띄우지 않고, 끝난 뒤 promptDelay를 센다.
+            bool promptReady = !FiveRivers.Narrative.ApproachDirector.Active && (FiveRivers.Narrative.ApproachDirector.EndedAt < 0f
+                ? flow.SectionTime >= config.promptDelay : Time.time - FiveRivers.Narrative.ApproachDirector.EndedAt >= config.promptDelay);
+            bool inTutorial = active && flow.Section == FlowSection.Tutorial && promptReady;
             bool leftover = active && flow.Section != FlowSection.Tutorial && tracker != null && !tracker.Complete;
             // 2026-11-29 (사용자 지시 "글이나 대사 없어도 이해가 되는 부분으로 구성해", 5분 시연판): 시연판은 조작 학습이 20초라
             // 거의 모두에게 남은 조작 목록(글자)과 검은 표적 판자가 밤새 남는다. 시연판은 첫 교전(정찰)까지만 남긴다.

@@ -1,25 +1,17 @@
+using FiveRivers.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace FiveRivers.UI
 {
+    // M 음소거 줄. 2026-11-29: 저장 · 적용은 UserAudioSettings 가 맡는다(전체 음량과 같은 AudioListener.volume 을 한 곳에서 다룬다).
     internal static class GameSoundSetting
     {
-        const string MutedKey = "FiveRivers.Audio.Muted";
-        const string VolumeKey = "FiveRivers.Audio.VolumeBeforeMute";
         static readonly string OnLabel = UiStyle.Key("M") + " 전체 소리: 켜짐";
         static readonly string OffLabel = UiStyle.Key("M") + " 전체 소리: 꺼짐";
-        static bool muted;
-        static float volumeBeforeMute;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        static void Load()
-        {
-            muted = PlayerPrefs.GetInt(MutedKey, 0) != 0;
-            volumeBeforeMute = PlayerPrefs.GetFloat(VolumeKey, AudioListener.volume);
-            if (muted) AudioListener.volume = 0f;
-        }
+        public static string Label => UserAudioSettings.Muted ? OffLabel : OnLabel;
 
         public static TMP_Text AddRowBelow(TMP_Text previous)
         {
@@ -30,13 +22,14 @@ namespace FiveRivers.UI
             rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 360f);
             row.fontSize = 26f;
             row.color = UiStyle.Text;
-            row.text = muted ? OffLabel : OnLabel;
+            row.text = Label;
             return row;
         }
 
         public static bool HandleInput(TMP_Text row)
         {
-            row.text = muted ? OffLabel : OnLabel;
+            var text = Label;
+            if (row.text != text) row.text = text;
             var keyboard = Keyboard.current;
             var mouse = Mouse.current;
             bool pressed = keyboard != null && keyboard.mKey.wasPressedThisFrame;
@@ -49,21 +42,10 @@ namespace FiveRivers.UI
             if (!pressed) return false;
 
             Toggle();
-            row.text = muted ? OffLabel : OnLabel;
+            row.text = Label;
             return true;
         }
 
-        internal static void Toggle()
-        {
-            if (!muted)
-            {
-                volumeBeforeMute = AudioListener.volume;
-                PlayerPrefs.SetFloat(VolumeKey, volumeBeforeMute);
-            }
-            muted = !muted;
-            AudioListener.volume = muted ? 0f : volumeBeforeMute;
-            PlayerPrefs.SetInt(MutedKey, muted ? 1 : 0);
-            PlayerPrefs.Save();
-        }
+        internal static void Toggle() => UserAudioSettings.ToggleMuted();
     }
 }

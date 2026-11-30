@@ -35,7 +35,7 @@ MonoBehaviour:
   regroupCap: 60
   westAssaultCap: 60
   dawnCap: 90
-  hillAssaultCap: 300
+  hillAssaultCap: 420
   resultCap: 150
   expandedScoutCap: 45
   expandedAssaultCap: 90

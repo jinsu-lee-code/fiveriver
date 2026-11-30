@@ -14,7 +14,58 @@ namespace FiveRivers.Narrative
     // and after his greeting Park gives him Man-su's place before the names and letters.
     public sealed class HillAssaultDirector : MonoBehaviour
     {
-        enum Stage { Exit, LowerSlope, UpperSlope, Ridge, Summit }
+        enum Stage { Exit, LowerSlope, UpperSlope, Ridge, Summit, Hold }
+
+        // 정상 역습 (2026-11-30 전체판 30분 확장): 정상에 닿으면 능선 양 끝(동 · 서 적 출발점)에서 적이 둘씩 올라온다.
+        // 다 쓰러뜨리거나 HoldMax 초가 지나면(아군과 버틴 것) 새벽으로. 새로 쓴 대사 · 사건: 기획(D) · 고증 확인 필요.
+        public static int HoldTotal = 8;
+        public static float HoldFirstDelay = 4f, HoldInterval = 7f, HoldMax = 100f;
+        int holdLeft; float nextHoldSpawn, holdUntil; bool holdSpawnedAny;
+
+        void BeginHold()
+        {
+            stage = Stage.Hold;
+            defenders.Clear();
+            pendingDefenders.Clear();
+            holdLeft = HoldTotal;
+            holdSpawnedAny = false;
+            nextHoldSpawn = Time.time + HoldFirstDelay;
+            holdUntil = Time.time + HoldMax;
+            subtitles.Say(copy.parkCounterattack);
+        }
+
+        void TickHold(DemoFlow flow)
+        {
+            var crest = SummitRock();
+            if (holdLeft > 0 && Time.time >= nextHoldSpawn)
+            {
+                nextHoldSpawn = Time.time + HoldInterval;
+                // west and east ends of the crest line (the authored enemy starts furthest from the summit on each side)
+                var west = points.enemySpawns[0].position;
+                var east = points.enemySpawns[points.enemySpawns.Length - 1].position;
+                foreach (var from in new[] { west, east })
+                {
+                    if (holdLeft <= 0) break;
+                    var e = enemies.SpawnCounterattacker(from, crest);
+                    if (e == null) continue;
+                    defenders.Add(e);
+                    holdLeft--;
+                    holdSpawnedAny = true;
+                }
+            }
+            int alive = 0;
+            foreach (var d in defenders)
+                if (d != null && d.Alive) alive++;
+            int remaining = alive + holdLeft;
+            if ((holdSpawnedAny && remaining == 0) || Time.time >= holdUntil)
+            {
+                subtitles.Say(copy.parkHoldDone);
+                flow.ReportGoalMet(FlowSection.HillAssault);
+                return;
+            }
+            string cueText = string.Format(copy.hillHoldCount, copy.hillHold, remaining);
+            ShowGuide(cueText, cueText, crest);
+        }
         enum Arrival { Waiting, Climbing, Talking, Closing }
 
         // Tae-seok appears out of view on the slope below the crest and walks the last stretch up.
@@ -186,8 +237,18 @@ namespace FiveRivers.Narrative
             if (stage == Stage.Summit)
             {
                 // Reaching the top boulder captures the crest and brings the dawn; a last defender does not block it.
-                if (Distance(goal) <= SummitReach) flow.ReportGoalMet(FlowSection.HillAssault);
+                // 2026-11-30 (전체판 30분 확장): 일반판은 새벽 전에 정상 역습을 한 번 막는다. 시연판은 그대로 새벽.
+                if (Distance(goal) <= SummitReach)
+                {
+                    if (flow.IsShortCut || HoldTotal <= 0) flow.ReportGoalMet(FlowSection.HillAssault);
+                    else BeginHold();
+                }
                 else ShowGuide(cueText, Guide(cueText, goal), goal);
+                return;
+            }
+            if (stage == Stage.Hold)
+            {
+                TickHold(flow);
                 return;
             }
             if (remaining != 0 || Distance(goal) > (stage == Stage.Exit ? 4f : 5.5f))

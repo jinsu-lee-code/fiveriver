@@ -1,6 +1,7 @@
 using System.Collections;
 using FiveRivers.Combat;
 using FiveRivers.Core;
+using FiveRivers.UI;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
@@ -56,6 +57,7 @@ namespace FiveRivers.Narrative
             {
                 case FlowSection.Regroup:
                     ResolveWestActors();
+                    EnsureLetter();
                     resupplied = false;
                     mansuSpeaking = false;
                     objective.Show(text.objectiveRegroupSupply);
@@ -286,10 +288,14 @@ namespace FiveRivers.Narrative
 
         IEnumerator RegroupDialogue()
         {
-            yield return new WaitUntil(() => resupplied);
+            // 2026-11-29 (사용자 지시 "최만수가 죽었을때 … 슬픈감정이 느껴지게"): 편지 이야기를 놓치면 전사 장면의 편지가 아무 뜻이 없다.
+            // 시연판 재정비는 짧아(보급 뒤 14 m) 영상용 통플레이도 닿지 못했다 — 재정비가 MansuTalkLate 초 남으면 그가 먼저 말을 건다(자막).
+            yield return new WaitUntil(() => resupplied || RegroupLate());
+            // 2026-11-30 전체판: 탄약 보충 뒤 앞 흉벽 두 군데를 한 단 더 쌓는다(FortifyDirector). 시간이 모자라면 건너뛴다.
+            if (fortify != null && fortify.Wanted && !RegroupLate()) yield return fortify.Run(RegroupLate);
             objective.Show(text.objectiveRegroupTalk);
-            yield return new WaitUntil(() => mansu != null &&
-                Vector3.Distance(player.transform.position, mansu.transform.position) <= mansuTalkDistance);
+            yield return new WaitUntil(() => mansu != null && (RegroupLate() ||
+                Vector3.Distance(player.transform.position, mansu.transform.position) <= mansuTalkDistance));
             objective.Hide();
             subtitles.Say(text.mansuLetter);
             subtitles.Say(text.mansuMorning);
@@ -304,6 +310,9 @@ namespace FiveRivers.Narrative
             director.Flow.ReportGoalMet(FlowSection.Regroup);
         }
 
+        public static float MansuTalkLate = 10f;
+        bool RegroupLate() => director.Flow.Section == FlowSection.Regroup && director.Flow.SectionTime >= director.Flow.RegroupCap - MansuTalkLate;
+
         void OnWestRetry(FlowCheckpoint checkpoint)
         {
             StopRegroupCalls();
@@ -315,6 +324,7 @@ namespace FiveRivers.Narrative
         {
             StopWestBeat();
             ResolveWestActors();
+            EnsureLetter();
             objective.Show(text.objectiveWest);
             subtitles.Say(text.westWarning);
             westBeat = StartCoroutine(WestAssaultBeat());
@@ -329,17 +339,92 @@ namespace FiveRivers.Narrative
                 yield return new WaitUntil(() => !director.Flow.Paused &&
                     (director.Flow.SectionTime >= mansuLossAt || westEnemies.WestWaveCleared));
                 // the view goes to him a moment before he is hit (MansuFallDirector)
-                if (mansuCut != null && mansu != null && mansuCut.Begin(mansu.transform))
+                bool staged = mansuCut != null && mansu != null && mansuCut.Begin(mansu.transform);
+                if (staged)
                     yield return new WaitUntil(() => !mansuCut.Playing || mansuCut.Elapsed >= MansuFallDirector.HitAt);
                 ShowMansuLoss();
+                if (!staged) DropLetterBeside();   // 2026-11-29: 연출이 꺼져 있어도 편지는 그 옆에 떨어진다
             }
             // ... and until his sequence has played out. A quick shot clears the wave before he is hit; the section then
             // ended as soon as the line was spoken, three seconds into the 7.6 s sequence, and the cut went straight
             // from the man falling to the blanket (played through by hand, 2026-11-17 night).
             yield return new WaitUntil(() => westEnemies.WestWaveCleared &&
                 !subtitles.Speaking && !director.Flow.Paused && (mansuCut == null || !mansuCut.Playing));
+            // 2026-11-29 (사용자 지시 "최만수가 죽었을때 지금 별감정이 안느껴지니까 슬픈감정이 느껴지게 설계해놔"): 싸움이 멎으면 곧장
+            // 다음 구간(시연판은 전차)으로 넘어갔다 — 그를 잃은 뒤 멈춰 설 틈이 없었다. 이제 화면 표시가 바닥의 편지를 가리키고, 다가가면
+            // 플레이어가 편지를 줍는다. 박용팔이 주공세 때 한 말("편지는 살아서 부쳐야제")을 받아 한 줄. 잠깐 선 채로 회상 음악을 듣고 넘어간다.
+            // 오지 않으면 MourningWait 초 뒤 그대로 넘어간다(시연 · 영상 흐름을 막지 않는다).
+            if (mansuLostThisRun && mansuLetter != null && mansuLetter.Now != MansuLetter.State.Taken)
+                yield return Mourning();
             westBeat = null;
             director.Flow.ReportGoalMet(FlowSection.WestAssault);
+        }
+
+        // ---- 2026-11-29: 만수의 편지 (MansuLetter) ----
+        public static float MourningWait = 14f, MourningHold = 2.4f, LetterBesideBody = 0.7f;
+        MansuLetter mansuLetter;
+        bool letterMarker;
+        FiveRivers.Audio.AudioDirector westSound;
+
+        void EnsureLetter()
+        {
+            if (mansu == null) return;
+            if (mansuLetter == null) mansuLetter = MansuLetter.Attach(mansu.transform);
+            if (mansuCut != null) mansuCut.Letter = mansuLetter;
+        }
+
+        void DropLetterBeside()
+        {
+            if (mansuLetter == null || mansuLetter.Now != MansuLetter.State.Pocket || mansu == null) return;
+            var spot = MansuLetter.LandingPoint(mansu.transform.position, player.transform.position, LetterBesideBody);
+            spot.y = TrenchFloor(spot, mansu.transform, null);
+            mansuLetter.Drop(spot, player.transform.position);
+        }
+
+        IEnumerator Mourning()
+        {
+            // 편지가 아직 떨어지는 중이면 내려앉을 때까지
+            while (mansuLetter.Now == MansuLetter.State.Falling) yield return null;
+            if (mansuLetter.Now != MansuLetter.State.Lying) yield break;
+            // 그를 보는 동안 회차 시계는 멈춘다(서쪽 공세 상한에 이 순간이 잘리지 않게)
+            HoldClock(true);
+            objective.Show(text.objectiveMansuLetter);
+            ObjectiveMarker.Set(mansuLetter.RestPoint + Vector3.up * 0.15f);
+            letterMarker = true;
+            float waited = 0f;
+            while (waited < MourningWait && !mansuLetter.InReach(player.transform.position))
+            {
+                if (!director.Flow.Paused) waited += Time.deltaTime;
+                yield return null;
+            }
+            ClearLetterMarker();
+            objective.Hide();
+            if (!mansuLetter.InReach(player.transform.position)) { HoldClock(false); yield break; }
+            mansuLetter.Take();
+            if (westSound == null) westSound = FindFirstObjectByType<FiveRivers.Audio.AudioDirector>();
+            if (westSound != null) westSound.Play2D("SFX_Letter_Pickup");
+            subtitles.Say(text.parkLetterLine);
+            while (subtitles.Speaking || director.Flow.Paused) yield return null;
+            float held = 0f;
+            while (held < MourningHold) { if (!director.Flow.Paused) held += Time.deltaTime; yield return null; }
+            HoldClock(false);
+        }
+
+        bool clockHeld;
+        float clockBeforeHold = 1f;
+        void HoldClock(bool hold)
+        {
+            if (hold == clockHeld) return;
+            clockHeld = hold;
+            if (hold) { clockBeforeHold = director.ClockScale; director.ClockScale = 0f; }
+            else director.ClockScale = clockBeforeHold;
+        }
+
+        void ClearLetterMarker()
+        {
+            if (!letterMarker) return;
+            letterMarker = false;
+            ObjectiveMarker.Clear();
         }
 
         void ShowMansuLoss()
@@ -348,6 +433,8 @@ namespace FiveRivers.Narrative
             subtitles.Say(text.mansuLost);
             if (mansu == null) return;
             mansu.enabled = false;
+            // 2026-11-29 (시연 영상 통플레이): 선 사람 크기의 몸통 캡슐이 누운 몸 위에 남아 바로 옆 편지로 가는 길을 막았다 — 쓰러진 소총수처럼 끈다
+            foreach (var c in mansu.GetComponents<CapsuleCollider>()) c.enabled = false;
             var animator = mansu.GetComponentInChildren<Animator>();
             if (animator == null || mansuFall == null)
             {
@@ -511,6 +598,8 @@ namespace FiveRivers.Narrative
         void StopWestBeat()
         {
             if (westPoint != null) { StopCoroutine(westPoint); westPoint = null; }
+            ClearLetterMarker();
+            HoldClock(false);
             if (westBeat == null) return;
             StopCoroutine(westBeat);
             westBeat = null;
@@ -524,6 +613,9 @@ namespace FiveRivers.Narrative
         void RestoreMansu()
         {
             mansuCovered = false;
+            ClearLetterMarker();
+            if (mansuLetter != null) mansuLetter.Restore();   // 2026-11-29: 편지는 주머니로
+            if (mansu != null) { var face = mansu.GetComponentInChildren<FaceRig>(true); if (face != null) face.EyesShut = 0f; }
             StopFall();
             if (rifleDrop != null) { StopCoroutine(rifleDrop); rifleDrop = null; }
             if (mansuTurn != null) { StopCoroutine(mansuTurn); mansuTurn = null; }
@@ -543,6 +635,7 @@ namespace FiveRivers.Narrative
                 blanketBody.transform.SetPositionAndRotation(blanketOriginalPosition, blanketOriginalRotation);
                 mansu.gameObject.SetActive(true);
                 mansu.enabled = true;
+                foreach (var c in mansu.GetComponents<CapsuleCollider>()) c.enabled = true;
                 // His own Title handler may have run while he was disabled; reset him here as well.
                 mansu.ResetForNewRun();
                 if (mansuLostThisRun)

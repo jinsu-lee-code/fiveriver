@@ -28,6 +28,15 @@ namespace FiveRivers.Combat
             public GripField field;           // signed distance to the launcher round this grip
             public Transform trigger;         // a point on the trigger's face (right hand only)
             public float axisDepth;           // palm centre (on the bones) to the grip's middle: held when that is inside it
+            // 2026-11-29 (사용자 지시 "바주카 다시 만들고 손도 다시 파지하는걸로 ... 블랜더에서 만지라고 시켜"): Blender 에서 실제 살 메시를
+            // 손잡이에 닿을 때까지 감아 잡은 쥔 손 포즈(source/weapons/bazooka_m20_20261129/grip_pose.py). 켜면 쥔 동안에는 거리장 풀이
+            // (Solve · Trigger) 대신 이 각도를 그대로 쓴다. poseAngles: 검지 · 가운데 · 약지 · 새끼 · 엄지의 (뿌리, 가운데, 끝) 마디 굽힘(도),
+            // poseSpread: 검지 · 가운데 · 약지 · 새끼 뿌리를 손바닥 면 안에서 돌리는 각(도), poseLift: 엄지 뿌리 들림(도).
+            public bool usePose;
+            public Vector3[] poseAngles = new Vector3[5];
+            public float[] poseSpread = new float[4];
+            public float poseLift;
+            public Vector3 posePosition;      // 그 포즈의 손목 자리(space 기준): 손목이 여기서 2 cm 안에 오면 쥔 것으로 본다(나갈 때는 3.5 cm)
             [NonSerialized] public Transform[][] chains;
             [NonSerialized] public Vector3[][] axes;
             [NonSerialized] public Transform[] tips;
@@ -58,6 +67,14 @@ namespace FiveRivers.Combat
         public float follow = 16f;            // how fast the fingers follow a new pose (1/s)
         public int fingersPerFrame = 2;       // fingers solved again each frame (the rest keep their last answer)
         [Range(0f, 1f)] public float weight = 1f;
+        // 2026-11-30 (상업용 기준 검수 6차 "대기 · 달리기에서도 검지가 방아쇠에 걸려 있다"): 쏘지 않을 때는 검지를 방아쇠울 밖에 곧게 펴
+        // 두고(사수의 기본 안전 자세), 조준할 때만 방아쇠로 넣는다. 0 = 방아쇠 밖(offTrigger), 1 = 포즈의 방아쇠 자세. 무기 쪽에서 매 프레임 넣는다.
+        [NonSerialized] public float triggerReady = 1f;
+        // (7차 검수 "편 검지가 손잡이 위에 떨어져 뜬 둥근 끝마디로 보이고 끝이 위를 향한다": 뿌리 10° 굽힘은 끝을 관 쪽으로 세웠다 →
+        //  뿌리를 20° 젖혀 몸체 오른쪽 옆면을 따라 앞으로 곧게 눕힌다 — 1인칭에서는 몸체 너머에 가려진다. 플레이에서 벌림 −25~20° ·
+        //  뿌리 −20~35° 를 재어 고름: 관통 0 mm(대기 · 달리기). 옆에서 본 모습 m20/M20_final9_index_side_20261130.jpg)
+        public Vector3 offTriggerAngles = new Vector3(-20f, 2f, 0f); // 검지 (뿌리, 가운데, 끝) 굽힘(도): 뿌리를 젖혀 곧게
+        public float offTriggerSpread = -6f;                         // 검지 뿌리 벌림(도, 손바닥 면 안)
         // (2026-11-24) The bazooka clips key the fingers only at their first and last frames, in another pose (left forefinger's
         // middle joint 53 degrees round, bent 44 back; right thumb's last joint 51 back and wrung 60; measured from the FBX keys,
         // source/unity_staging_20261124_hands/measure/clip_joint_audit.py): between them the fingers are at rest. Folded on top of
@@ -83,6 +100,18 @@ namespace FiveRivers.Combat
         // to -60, its extension (with -15 / -40 the right thumb found no way round the flat pistol grip and lay 3.6 / 4.4 cm in it,
         // measured in play; the left one, lifted, now rests near its natural 25 instead of on that stop).
         const float LiftMax = 60f, LiftNatural = 25f;
+        // 2026-11-29: 끝마디가 가운데 마디를 따라 굽는 짝 움직임(Solve)
+        public bool anatomicalCoupling = true;
+        const float DipPerPip = 0.65f;
+        static readonly float[] HeldDepths = { .6f, .8f, 1f, 1.25f, 1.5f };
+        // 2026-11-29 (사용자: 파워 그립에서 무지구근이 엄지를 맞세운다 — "대립"): 쥔 손의 엄지 끝을 검지 · 가운데손가락 가운데 마디 쪽으로.
+        // 전에는 엄지가 닿는 데까지만 접혀 손가락들과 나란히 손바닥 한가운데 높이로 곧게 뻗었다(관절 화면 위치로 확인).
+        [Range(0f, 50f)] public float opposition = 12f;
+        Vector3 oppositionTarget;
+        // 2026-11-29: 쥔 손의 손가락 모으기(0 그대로 · 1 가운데손가락과 나란히)와, 닿음 판정에 쓰는 손가락 굵기 배율. 이 Tripo 손은 손가락
+        // 뼈가 살 한가운데보다 손등 쪽에 있어 뼈 둘레 정점 거리의 중간값(radius)으로 재면 "닿았다"인데 손바닥 쪽 살은 1 cm 떠 보였다.
+        [Range(0f, 1f)] public float adduction = 0.75f;
+        [Range(0.3f, 1f)] public float contactRadius = 0.6f;
         const float MaxSpread = 20f;          // the forefinger's spread to the trigger, either way (index abduction ~20)
         const float Touch = 0.004f, Allowed = -0.002f;
         const float Guard = -0.003f;          // deeper than this in the launcher after easing: solved again now (pass 4)
@@ -118,6 +147,34 @@ namespace FiveRivers.Combat
                     else if (h.wrote && t.localRotation == h.written[c][j]) t.localRotation = h.before[c][j];
                     h.before[c][j] = t.localRotation;
                 }
+            bool pose = UsesPose(h);
+            if (pose && h.held)
+            {
+                // 2026-11-29: Blender 에서 잡은 포즈의 벌림 각(쥔 동안)
+                var n = PalmNormal(h);
+                for (int c = 0; c < 4; c++)
+                {
+                    float spread = c == 0 && h.trigger != null ? Mathf.Lerp(offTriggerSpread, h.poseSpread[0], triggerReady) : h.poseSpread[c];
+                    if (chains[c][0] != null && spread != 0f) chains[c][0].rotation = Quaternion.AngleAxis(spread * weight, n) * chains[c][0].rotation;
+                }
+            }
+            // 2026-11-29 (사용자 지시 "보이는 것 다 고쳐" — 손잡이 둘레 1인칭 층 사진): 쥔 왼손의 네 손가락이 쫙 벌어져(사이가 손가락 하나
+            // 굵기) 손잡이를 감싸지 못했다. 파워 그립은 손가락이 모여(내전) 원통을 감는다: 쥔 손이면 검지 · 약지 · 새끼의 뿌리 마디를
+            // 손바닥 면 안에서 가운데손가락 방향 쪽으로 adduction 만큼 돌린다(방아쇠 검지는 빼고). 굽힘은 그다음에 푼다.
+            else if (adduction > 0f && h.held)
+            {
+                var n = PalmNormal(h);
+                var dm = Vector3.ProjectOnPlane(chains[1][1].position - chains[1][0].position, n);
+                foreach (int c in AdductFingers)   // (매 프레임 배열을 새로 만들지 않게 — 성능 리뷰)
+                {
+                    if (c == 0 && h.trigger != null) continue;
+                    var root = chains[c][0]; if (root == null || chains[c][1] == null) continue;
+                    var d = Vector3.ProjectOnPlane(chains[c][1].position - root.position, n);
+                    if (d.sqrMagnitude < 1e-10f || dm.sqrMagnitude < 1e-10f) continue;
+                    float a = Vector3.SignedAngle(d, dm, n) * adduction;
+                    root.rotation = Quaternion.AngleAxis(a, n) * root.rotation;
+                }
+            }
             bool held = Held(h);
             bool fresh = h.first || held != h.held;        // just took hold or let go: everything solved now
             if (h.first) k = 1f;
@@ -127,6 +184,24 @@ namespace FiveRivers.Combat
             for (int c = 0; c < chains.Length; c++)
             {
                 if (chains[c][0] == null || chains[c][1] == null || chains[c][2] == null) continue;
+                if (held && pose)
+                {
+                    // 2026-11-29: 쥔 손은 Blender 포즈로 — 풀이 없이 그 각도로 부드럽게 따라간다(관절 범위 안에서)
+                    var goal = c == 0 && h.trigger != null ? Vector3.Lerp(offTriggerAngles, h.poseAngles[0], triggerReady) : h.poseAngles[c];
+                    for (int j = 0; j < 3; j++)
+                    {
+                        h.target[c][j] = goal[j];
+                        h.angle[c][j] = Mathf.Clamp(Mathf.Lerp(h.angle[c][j], goal[j], k), Lo(h, c, j), Hi(h, c, j));
+                    }
+                    if (c == 4)
+                    {
+                        h.liftTarget = h.poseLift; h.lift = Mathf.Clamp(Mathf.Lerp(h.lift, h.poseLift, k), 0f, LiftMax);
+                        chains[4][0].localRotation *= Quaternion.AngleAxis(h.lift * weight, h.thumbLift);
+                    }
+                    for (int j = 0; j < 3; j++) chains[c][j].localRotation *= Quaternion.AngleAxis(h.angle[c][j] * weight, h.axes[c][j]);
+                    if (c == 0) h.triggerAngles = new Vector3(0f, h.angle[0][0], h.angle[0][1]);
+                    continue;
+                }
                 if (c == 0 && h.trigger != null && held) { Trigger(h, k, fresh); continue; }
                 if (c == 0 && h.trigger != null && Mathf.Abs(h.triggerAngles.x) > 0.05f)
                 {
@@ -187,6 +262,10 @@ namespace FiveRivers.Combat
             h.turn = (h.turn + Mathf.Max(1, fingersPerFrame)) % 5;
         }
 
+        // 2026-11-29 (코드 리뷰): 포즈 배열이 씬에 짧게 저장돼 있으면(옛 씬 · 손으로 바꾼 값) 범위 오류가 나므로 길이까지 본다
+        static bool UsesPose(Hand h) => h.usePose && h.poseAngles != null && h.poseAngles.Length >= 5 && h.poseSpread != null && h.poseSpread.Length >= 4;
+        static readonly int[] AdductFingers = { 0, 2, 3 };
+
         // the fingers solved again this frame
         bool Due(Hand h, int c) { int d = (c - h.turn + 5) % 5; return d < Mathf.Max(1, fingersPerFrame); }
 
@@ -195,10 +274,22 @@ namespace FiveRivers.Combat
         {
             if (h.field == null || h.space == null || h.axisDepth <= 0f) return false;
             h.toLocal = h.space.worldToLocalMatrix; h.unit = h.space.lossyScale.x;
+            if (UsesPose(h))
+            {
+                // 2026-11-29: Blender 포즈는 손목이 제자리에 있을 때만 맞는다 — 손목 자리로 판정(거리장 표본 5개를 읽지 않아도 된다)
+                float off = (h.toLocal.MultiplyPoint3x4(h.hand.position) - h.posePosition).sqrMagnitude;
+                return h.held ? off < 0.035f * 0.035f : off < 0.02f * 0.02f;
+            }
             var centre = h.hand.position + (h.middle[0].position - h.hand.position) * 0.55f;
             // 2 mm either way before it changes, so the edge does not flicker
-            float d = Sdf(h, centre + PalmNormal(h) * h.axisDepth);
-            return h.held ? d < 0.002f : d < -0.002f;
+            // (2026-11-29, 사용자 지시 "신체해부학적인 부분과 물리적으로 불가능한부분 생각해서 고쳐": 손바닥이 쇠 속에 파묻히지 않게 손을
+            // 손잡이에서 물리자 axisDepth 한 점은 손잡이 밖으로 나가 쥔 손이 반쯤 펴졌다 — 손바닥 앞 0.6~1.5배 구간에서 가장 깊은 곳으로)
+            var normal = PalmNormal(h);
+            float d = float.MaxValue;
+            foreach (var s in HeldDepths) d = Mathf.Min(d, Sdf(h, centre + normal * (h.axisDepth * s)));
+            // (같은 날: 원통을 쥘 때 기둥은 손바닥 가운데가 아니라 손가락 뿌리 쪽 손금에 걸친다 — 그 자리에서 판정점이 겉면을 겨우 스쳐(−1 mm)
+            // 들어가는 문턱 −2 mm 에 못 미쳤다. 들어가는 문턱 +3 mm · 나오는 문턱 +7 mm)
+            return h.held ? d < 0.007f : d < 0.003f;
         }
 
         float Sdf(Hand h, Vector3 world) => h.field.Sample(h.toLocal.MultiplyPoint3x4(world)) * h.unit;
@@ -216,14 +307,14 @@ namespace FiveRivers.Combat
         // One finger as it stands before folding: its joints, its tip, each joint's folding axis (world).
         struct Finger { public Vector3 p0, p1, p2, p3, a0, a1, a2, ab; public float t, b; }
 
-        static Finger Read(Hand h, int c)
+        Finger Read(Hand h, int c)
         {
             var ch = h.chains[c];
             return new Finger
             {
                 p0 = ch[0].position, p1 = ch[1].position, p2 = ch[2].position, p3 = h.tips[c].position,
                 a0 = ch[0].TransformDirection(h.axes[c][0]).normalized, a1 = ch[1].TransformDirection(h.axes[c][1]).normalized, a2 = ch[2].TransformDirection(h.axes[c][2]).normalized,
-                t = h.radius[c] * h.hand.lossyScale.x,
+                t = h.radius[c] * h.hand.lossyScale.x * (c == 4 ? 1f : contactRadius),
                 ab = c == 4 ? ch[0].TransformDirection(h.thumbLift).normalized : Vector3.zero,
             };
         }
@@ -264,6 +355,8 @@ namespace FiveRivers.Combat
         {
             var f = Read(h, c);
             bool thumb = c == 4;
+            if (thumb)
+                oppositionTarget = ((h.index[1].position + h.index[2].position) * 0.5f + (h.middle[1].position + h.middle[2].position) * 0.5f) * 0.5f;
             var best = natural; float bestCost = float.MaxValue, bestLift = 0f;
             // none clear (a thumb pressed into the grip): the least inside
             var least = natural; float leastIn = float.MinValue, leastLift = 0f;
@@ -273,7 +366,15 @@ namespace FiveRivers.Combat
                 f.b = lift;
                 var g = new Vector3(a0, 0f, 0f);
                 float c0 = Clear(h, f, g, 0);
-                g.y = Joint(h, c, f, g, 1, natural.y, thumb);
+                float contact = Joint(h, c, f, g, 1, natural.y, thumb);
+                // 2026-11-29 (사용자 지시 "신체해부학적인 부분과 물리적으로 불가능한부분 생각해서 고쳐"): 가운데 마디를 "닿을 때까지"
+                // 하나로만 접으면 끝마디가 접힐 자리가 없어 원통을 꽉 쥔 손가락 끝이 곧게 펴졌다(실측 왼손 끝마디 −5~7°). 사람 손가락은 끝마디가
+                // 가운데 마디를 따라 굽는다(깊은굽힘근 힘줄 · 빗 지지띠: 끝마디 ≈ 가운데 마디의 0.6~0.7배, 끝마디만 따로 펴진 채 쥘 수 없다).
+                // 손가락은 가운데 마디를 닿는 각도에서 덜 접은 몇 각도까지 견주고, 그 짝 움직임에서 벗어난 만큼을 비용에 더한다.
+                int tries = thumb || !anatomicalCoupling ? 1 : 3;   // (성능 리뷰: 엄지는 닿는 자세가 하나뿐이라 1번, 손가락은 3번이면 충분 — 전 4번)
+                for (int t = 0; t < tries; t++)
+                {
+                g.y = t == 0 ? contact : Mathf.Max(Lo(h, c, 1), contact - 12f * t);
                 g.z = Joint(h, c, f, g, 2, natural.z, thumb);
                 float c1 = Clear(h, f, g, 1), c2 = Clear(h, f, g, 2);
                 float worst = Mathf.Min(c0, Mathf.Min(c1, c2));
@@ -281,8 +382,22 @@ namespace FiveRivers.Combat
                 if (worst < Allowed) continue;
                 float cost = (g.x - natural.x) * (g.x - natural.x) + (g.y - natural.y) * (g.y - natural.y) + 0.5f * (g.z - natural.z) * (g.z - natural.z)
                     + (thumb ? 0.5f * (lift - liftNatural) * (lift - liftNatural) : 0f);
+                if (thumb && touch && opposition > 0f && h.trigger == null)
+                {
+                    // 대립: 엄지 끝은 검지 · 가운데손가락 가운데 마디 위로(cm 거리의 제곱)
+                    Pose(f, g, out _, out _, out var tip);
+                    float cm = (tip - oppositionTarget).magnitude / (0.01f * h.hand.lossyScale.x);
+                    cost += opposition * cm * cm;
+                }
+                if (!thumb && anatomicalCoupling)
+                {
+                    float pip = g.y + RestOf(h, c, 1), dip = g.z + RestOf(h, c, 2);
+                    float off = dip - DipPerPip * pip;
+                    cost += 2f * off * off;
+                }
                 if (touch && Mathf.Min(c1, c2) > Touch) cost += 3000f;
                 if (cost < bestCost) { bestCost = cost; best = g; bestLift = lift; }
+                }
             }
             if (thumb) h.liftTarget = bestCost < float.MaxValue ? bestLift : leastLift;
             return bestCost < float.MaxValue ? best : least;

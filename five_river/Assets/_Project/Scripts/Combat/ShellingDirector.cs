@@ -490,6 +490,13 @@ namespace FiveRivers.Combat
             return BeginBig(done, config.bigDelay);
         }
 
+        // 2026-11-30 전체판 30분 확장: 정적 끝(참호 안 침투 뒤) 박격포 탄막 한 번 더 (MortarDirector). 첫 탄막을 이미 봤어도 된다.
+        public bool TryNightBarrage(System.Action done, float delay = 0.8f)
+        {
+            if (timeline.Active || !ShellingPlan.BigBarrageAllowed(config, director.Flow.IsExpanded) || terrain == null) return false;
+            return BeginBig(done, delay);
+        }
+
         bool BeginBig(System.Action done, float delay)
         {
             var at = player.transform.position;

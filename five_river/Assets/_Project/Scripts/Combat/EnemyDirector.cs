@@ -227,6 +227,33 @@ namespace FiveRivers.Combat
 
         public int HillExtraDefenders => director.Flow.IsExpanded ? config.hillExtraDefenders : 0;
 
+        // 2026-11-30 (전체판 30분 확장, 정상 역습): 정상 너머 비탈(from)에서 나타나 정상(hold) 앞 열린 땅으로 달려 올라온다.
+        // 자리를 못 찾으면 null — 부르는 쪽이 다음에 다시 시도한다.
+        public EnemyAgent SpawnCounterattacker(Vector3 from, Vector3 hold)
+        {
+            if (!NavMesh.SamplePosition(Scatter(from), out var start, 5f, NavMesh.AllAreas)) return null;
+            var spot = OpenSpotNear(hold, CounterattackStandMin, CounterattackStandMax);
+            if (spot == null) return null;
+            var facing = hold - spot.position; facing.y = 0f;
+            if (facing.sqrMagnitude > .01f) spot.rotation = Quaternion.LookRotation(facing);
+            return SpawnAt(spot, start.position, spot.rotation);
+        }
+        public static float CounterattackStandMin = 9f, CounterattackStandMax = 16f;
+
+        // 2026-11-30 (전체판 30분 확장, 참호 안 침투): 참호 끝 밖(from)에서 들어와 참호 안 정한 자리(spot)까지 달려와 싸운다.
+        public EnemyAgent SpawnRushTo(Vector3 from, Vector3 spot, Vector3 face)
+        {
+            if (!NavMesh.SamplePosition(from, out var start, 4f, NavMesh.AllAreas)) return null;
+            if (!NavMesh.SamplePosition(spot, out var stand, 2f, NavMesh.AllAreas)) return null;
+            var cover = new GameObject("InfiltrationSpot").transform;
+            cover.SetParent(transform, false); // cleared with everything else on a new run
+            cover.position = stand.position;
+            var facing = face - stand.position; facing.y = 0f;
+            cover.rotation = facing.sqrMagnitude > .01f ? Quaternion.LookRotation(facing) : Quaternion.identity;
+            openSpots.Add(cover);
+            return SpawnAt(cover, start.position, cover.rotation);
+        }
+
         void Update()
         {
             var flow = director.Flow;

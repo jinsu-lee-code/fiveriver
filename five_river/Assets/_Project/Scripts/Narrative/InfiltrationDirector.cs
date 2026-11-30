@@ -1,0 +1,135 @@
+using System.Collections;
+using System.Collections.Generic;
+using FiveRivers.Combat;
+using FiveRivers.Core;
+using FiveRivers.Data;
+using FiveRivers.UI;
+using UnityEngine;
+
+namespace FiveRivers.Narrative
+{
+    // 2026-11-30 전체판 30분 확장 (사용자: "추천 순서대로" — 구상 문서 우선순위 4 "참호 안 침투"):
+    // 정적(만수 추모 · 탄약 보충)이 끝날 때 일반판은 곧바로 전차로 가지 않는다. 고요 속에 분대장이 소리를 듣고, 참호
+    // 서쪽 끝 밖 비탈에서 적 몇이 참호 안으로 뛰어든다. 좁은 참호 안 가까운 싸움 — 아군도 응사한다(AllyCombatant.ExtraFight).
+    // 다 쓰러뜨리거나 FightMax 초가 지나면 한 줄 뒤 정적 구간 완료를 보고한다(→ 전차). 시연판은 정적을 건너뛰므로 없다.
+    // 새로 쓴 사건 · 대사: 기획(D) · 고증 확인 필요.
+    public sealed class InfiltrationDirector : MonoBehaviour
+    {
+        public static bool Enabled = true;
+        public static int Count = 4;
+        public static float WarnToRush = 3.2f, BetweenMen = 1.4f, FightMax = 75f, AfterFight = 3.5f;
+        // trench west end: men come in from the hillside outside it and stop at points along the trench, short of the player
+        public static Vector3 OutsideWestEnd = new Vector3(-28f, 1f, -1f);
+        public static float[] StopX = { -19f, -21f, -18f, -22.5f };
+        // 플레이어는 박용팔(x -6.5)을 지나 서쪽으로 가서 싸운다 — 목표 표시는 그 앞, 참호 안 이 자리
+        public static float GoToX = -15f;
+        public static float TrenchZ = -0.8f;
+
+        FlowDirector director;
+        EnemyDirector enemies;
+        PlayerController player;
+        SubtitleDisplay subtitles;
+        ObjectiveDisplay objective;
+        GameText text;
+        Coroutine running;
+        readonly List<EnemyAgent> men = new List<EnemyAgent>();
+        public bool Running => running != null;
+
+        public void Configure(FlowDirector flow, SubtitleDisplay subtitleDisplay, ObjectiveDisplay objectiveDisplay, GameText copy)
+        {
+            director = flow;
+            subtitles = subtitleDisplay;
+            objective = objectiveDisplay;
+            text = copy;
+        }
+
+        void Start()
+        {
+            enemies = FindFirstObjectByType<EnemyDirector>();
+            player = FindFirstObjectByType<PlayerController>();
+            if (director != null) director.Flow.SectionChanged += OnSectionChanged;
+        }
+
+        void OnDestroy()
+        {
+            if (director != null) director.Flow.SectionChanged -= OnSectionChanged;
+            AllyCombatant.ExtraFight = false;
+        }
+
+        void OnSectionChanged(FlowTransition t)
+        {
+            if (running != null && t.To != FlowSection.Silence) Stop();
+        }
+
+        // NarrativeDirector calls this where the silence would end. True: the fight runs and reports the section itself.
+        public bool TryBegin()
+        {
+            var flow = director != null ? director.Flow : null;
+            if (running != null) return true; // 이미 싸우는 중: 끝나면 이 감독이 구간 완료를 보고한다
+            if (!Enabled || flow == null || !flow.IsExpanded || flow.IsShortCut || enemies == null || text == null)
+                return false;
+            if (flow.Section != FlowSection.Silence) return false;
+            running = StartCoroutine(Fight());
+            return true;
+        }
+
+        IEnumerator Fight()
+        {
+            men.Clear();
+            subtitles.Say(text.infiltrationHush);
+            yield return new WaitForSeconds(WarnToRush);
+            subtitles.Say(text.infiltrationShout);
+            AllyCombatant.ExtraFight = true;
+            ObjectiveMarker.Set(new Vector3(GoToX, -1f, TrenchZ));
+            var face = player.transform.position;
+            for (int i = 0; i < Count; i++)
+            {
+                var from = OutsideWestEnd + new Vector3(Random.Range(-1.5f, 1.5f), 0f, Random.Range(-1.2f, 1.2f));
+                var stop = new Vector3(StopX[i % StopX.Length], -1f, TrenchZ + (i % 2 == 0 ? -0.35f : 0.35f));
+                var e = enemies.SpawnRushTo(from, stop, face);
+                if (e != null) men.Add(e);
+                ShowCount();
+                yield return new WaitForSeconds(BetweenMen);
+            }
+            float until = Time.time + FightMax;
+            while (Time.time < until && Alive() > 0)
+            {
+                ShowCount();
+                if (player.transform.position.x < GoToX + 3f) ObjectiveMarker.Clear(); // 다 왔으면 표시는 내린다
+                yield return null;
+            }
+            AllyCombatant.ExtraFight = false;
+            ObjectiveMarker.Clear();
+            objective.Hide();
+            subtitles.Say(text.infiltrationAfter);
+            yield return new WaitForSeconds(AfterFight);
+            // 2026-11-30: 이어서 박격포 탄막과 부상병(MortarDirector) — 끝난 뒤에 정적 구간 완료
+            var narrative = FindFirstObjectByType<NarrativeDirector>();
+            var mortar = narrative != null ? narrative.Mortar : null;
+            if (mortar != null && mortar.Wanted) yield return mortar.Run();
+            running = null;
+            if (director.Flow.Section == FlowSection.Silence) director.Flow.ReportGoalMet(FlowSection.Silence);
+        }
+
+        int Alive()
+        {
+            int n = 0;
+            foreach (var e in men) if (e != null && e.Alive) n++;
+            return n;
+        }
+
+        void ShowCount()
+        {
+            string want = string.Format(text.infiltrationCount, text.infiltrationObjective, Alive());
+            if (objective.Current != want) objective.Show(want);
+        }
+
+        void Stop()
+        {
+            if (running != null) StopCoroutine(running);
+            running = null;
+            AllyCombatant.ExtraFight = false;
+            ObjectiveMarker.Clear();
+        }
+    }
+}

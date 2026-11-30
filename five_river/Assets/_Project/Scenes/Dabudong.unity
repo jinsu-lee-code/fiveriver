@@ -4788,8 +4788,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 74008902}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.688417, y: -0.26068372, z: -0.28081566, w: 0.6158478}
-  m_LocalPosition: {x: 0.047, y: -0.198, z: -0.033}
+  m_LocalRotation: {x: 0.62452626, y: -0.36271662, z: -0.17649028, w: 0.66877115}
+  m_LocalPosition: {x: 0.056477714, y: -0.12924218, z: 0.008136064}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -48889,10 +48889,10 @@ MonoBehaviour:
   loadedWalk: {fileID: 1827226128182048838, guid: d99e379b37a77354999bcdfa1cd9a159, type: 3}
   emptyWalk: {fileID: 1827226128182048838, guid: cb504fdb6923033479267a0d513b3055, type: 3}
   kneel: {fileID: 1827226128182048838, guid: bdfdb14fb4210fa4cb74583e87549b4c, type: 3}
-  backBone: Spine2
-  jigeLocalPosition: {x: 0, y: -0.05, z: -0.22}
-  jigeLocalEuler: {x: 0, y: 0, z: 0}
-  jigeScale: 1
+  jigeHeight: 1.25
+  jigeBehind: 0.42
+  jigeDown: 0.1
+  porterScale: 1.5
 --- !u!4 &531930454
 Transform:
   m_ObjectHideFlags: 0
@@ -52576,7 +52576,7 @@ Transform:
   m_GameObject: {fileID: 584123686}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.028, z: 0.94}
+  m_LocalPosition: {x: 0, y: 0, z: 0.94}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -77011,7 +77011,7 @@ Transform:
   m_GameObject: {fileID: 814823331}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.004, z: -0.582}
+  m_LocalPosition: {x: 0, y: 0, z: -0.58}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -114271,7 +114271,7 @@ PrefabInstance:
     - target: {fileID: -6628516510818592870, guid: df0c233b7c6edd14a8e0c9ebad28988e, type: 3}
       propertyPath: m_Mesh
       value: 
-      objectReference: {fileID: 4300000, guid: 1f5ab1b0564a3e04ea5c97c5e7ea3492, type: 2}
+      objectReference: {fileID: 4300000, guid: 0b76c4bfd910b314ba4ba03fd2aa86bc, type: 2}
     - target: {fileID: -6628516510818592870, guid: df0c233b7c6edd14a8e0c9ebad28988e, type: 3}
       propertyPath: m_Quality
       value: 4
@@ -114287,7 +114287,7 @@ PrefabInstance:
     - target: {fileID: -6628516510818592870, guid: df0c233b7c6edd14a8e0c9ebad28988e, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: 2c6f18048c2f3984cb5cab0e91d8b74d, type: 2}
+      objectReference: {fileID: 2100000, guid: d29a020bc83d87348af40283470df533, type: 2}
     - target: {fileID: -5674319879449063795, guid: df0c233b7c6edd14a8e0c9ebad28988e, type: 3}
       propertyPath: m_LocalPosition.x
       value: -0.005689677
@@ -114355,7 +114355,7 @@ PrefabInstance:
     - target: {fileID: -5200224944910166203, guid: df0c233b7c6edd14a8e0c9ebad28988e, type: 3}
       propertyPath: m_Mesh
       value: 
-      objectReference: {fileID: 4300000, guid: 6efba0a9a02cf0f43a6dfd92715c1a49, type: 2}
+      objectReference: {fileID: 4300000, guid: 167ad0d195bd8294e856eb263185f275, type: 2}
     - target: {fileID: -5200224944910166203, guid: df0c233b7c6edd14a8e0c9ebad28988e, type: 3}
       propertyPath: m_Quality
       value: 4
@@ -114371,7 +114371,7 @@ PrefabInstance:
     - target: {fileID: -5200224944910166203, guid: df0c233b7c6edd14a8e0c9ebad28988e, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: 2c6f18048c2f3984cb5cab0e91d8b74d, type: 2}
+      objectReference: {fileID: 2100000, guid: d29a020bc83d87348af40283470df533, type: 2}
     - target: {fileID: -5090103142626623777, guid: df0c233b7c6edd14a8e0c9ebad28988e, type: 3}
       propertyPath: m_LocalPosition.x
       value: -0.00000031106174
@@ -118700,7 +118700,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &1354515837
 Transform:
   m_ObjectHideFlags: 0
@@ -130056,7 +130056,7 @@ Transform:
   m_GameObject: {fileID: 1539775036}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: -0.111217, z: 0.17552374}
+  m_LocalPosition: {x: 0, y: -0.092, z: 0.145}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -132200,9 +132200,23 @@ MonoBehaviour:
     - {fileID: 661236239}
     - {fileID: 661236238}
     space: {fileID: 43441278}
-    field: {fileID: 11400000, guid: be8edf1716dd84d409e6e9a6f4392174, type: 2}
+    field: {fileID: 11400000, guid: 5051605dff2bf6b4bb8e40f6930ec6e6, type: 2}
     trigger: {fileID: 0}
-    axisDepth: 0.079
+    axisDepth: 0.05
+    usePose: 1
+    poseAngles:
+    - {x: -28, y: 67, z: 64.49928}
+    - {x: 3, y: 46, z: 53.673058}
+    - {x: -23, y: 55, z: 79.01016}
+    - {x: -31, y: 47, z: 76.85774}
+    - {x: -42.5, y: 31.5, z: 32.5}
+    poseSpread:
+    - 19.183353
+    - 0
+    - -16.986471
+    - -1.5075483
+    poseLift: 12
+    posePosition: {x: -0.0684261, y: -0.15165888, z: 0.123854354}
   right:
     hand: {fileID: 1325087416}
     grip: {fileID: 74008903}
@@ -132227,16 +132241,36 @@ MonoBehaviour:
     - {fileID: 661236218}
     - {fileID: 661236217}
     space: {fileID: 43441278}
-    field: {fileID: 11400000, guid: 07ce56b52bb9e0f488af04ec4dfeba01, type: 2}
+    field: {fileID: 11400000, guid: 5051605dff2bf6b4bb8e40f6930ec6e6, type: 2}
     trigger: {fileID: 1539775037}
-    axisDepth: 0.093
+    axisDepth: 0.05
+    usePose: 1
+    poseAngles:
+    - {x: -18.17507, y: 20, z: 26.602377}
+    - {x: -0.5365372, y: 23, z: 53.670364}
+    - {x: -32, y: 53, z: 65.125046}
+    - {x: -20.29682, y: 5, z: 45.338593}
+    - {x: 42.5, y: 3, z: 27.5}
+    poseSpread:
+    - -12
+    - 0
+    - 18.860987
+    - 14.556937
+    poseLift: 7
+    posePosition: {x: 0.056477714, y: -0.12924218, z: 0.008136064}
   fingerCurl: {x: 48, y: 70, z: 42}
   thumbCurl: {x: 30, y: 42, z: 34}
   relaxed: 0.45
   follow: 16
   fingersPerFrame: 2
   weight: 1
+  offTriggerAngles: {x: -20, y: 2, z: 0}
+  offTriggerSpread: -6
   fingersFromRest: 1
+  anatomicalCoupling: 1
+  opposition: 12
+  adduction: 0.75
+  contactRadius: 0.6
 --- !u!114 &1574733217
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -132271,7 +132305,7 @@ MonoBehaviour:
   maxExtension: 70
   maxRadial: 20
   maxUlnar: 35
-  preferLeft: {x: 0, y: 0}
+  preferLeft: {x: 0, y: 18}
   preferRight: {x: 0, y: -10}
   preferWeight: 0.85
   maxForearmTwist: 170
@@ -142176,11 +142210,11 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: -8679921383154817045, guid: 9c61bb1f86ca8a14da6d27c1337d5179, type: 3}
       propertyPath: m_LocalScale.x
-      value: 0.75
+      value: 0.68
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 9c61bb1f86ca8a14da6d27c1337d5179, type: 3}
       propertyPath: m_LocalScale.y
-      value: 0.75
+      value: 0.68
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 9c61bb1f86ca8a14da6d27c1337d5179, type: 3}
       propertyPath: m_LocalScale.z
@@ -150999,13 +151033,24 @@ MonoBehaviour:
   rightForearm: {fileID: 1325087415}
   rightWrist: {fileID: 1325087416}
   rightGrip: {fileID: 74008903}
-  leftGripShift: {x: -0.0302, y: -0.0087, z: 0.0058}
-  rightGripShift: {x: 0.0359, y: 0.0113, z: 0.0105}
-  hipViewPosition: {x: 0.24, y: -0.14, z: 0.34}
+  leftGripShift: {x: -0.0216, y: 0.0413, z: 0.0229}
+  rightGripShift: {x: 0, y: 0, z: 0}
+  leftHoldShift: {x: 0.01, y: 0, z: -0.047}
+  leftHoldRoll: 0
+  leftHoldOrbit: 30
+  leftHoldPivot: {x: 0, y: 0.548}
+  leftHoldTilt: -30
+  leftHoldTwist: 15
+  leftHoldDirect: 1
+  leftHoldDirectPosition: {x: -0.0684261, y: -0.15165888, z: 0.123854354}
+  leftHoldDirectRotation: {x: 0.5835808, y: 0.5454084, z: 0.14738758, w: 0.58330095}
+  leftElbowBehindHand: 1
+  rightElbowBehindHand: 1
+  hipViewPosition: {x: 0.2, y: -0.08, z: 0.5}
   hipViewEuler: {x: 7, y: -10, z: 8}
-  aimViewPosition: {x: 0, y: -0.19762857, z: -0.09953484}
-  aimViewRotation: {x: 0.0113186035, y: -0, z: -0, w: 0.999936}
-  reloadPosition: {x: 0.29, y: 0.045, z: 0.47}
+  aimViewPosition: {x: 0.105, y: -0.06, z: 0.2}
+  aimViewRotation: {x: 0, y: 0, z: 0, w: 1}
+  reloadPosition: {x: 0.29, y: 0.045, z: 0.57}
   reloadEuler: {x: -9, y: 54, z: -12}
   rocketLength: 0.45
   reloadHandStop: 0.11
@@ -151017,7 +151062,10 @@ MonoBehaviour:
   kickPosition: {x: 0, y: 0.004, z: -0.035}
   kickEuler: {x: -1.4, y: 0.25, z: -0.6}
   aimedKickScale: 0.3
-  armScale: 1.9
+  aimFillPosition: {x: -0.3, y: 0.1, z: -0.4}
+  aimFillIntensity: 0.28
+  aimFillColor: {r: 1, g: 0.93, b: 0.75, a: 1}
+  armScale: 1.2000027
   sprintOffset: {x: -0.06, y: -0.04, z: -0.05}
   sprintEuler: {x: 14, y: -28, z: 18}
   sprintBlendSeconds: 0.22
@@ -151062,7 +151110,7 @@ MonoBehaviour:
       outWeight: 0
     - serializedVersion: 3
       time: 0.25
-      value: 0.031
+      value: 0.012
       inSlope: 0
       outSlope: 0
       tangentMode: 0
@@ -151071,7 +151119,7 @@ MonoBehaviour:
       outWeight: 0
     - serializedVersion: 3
       time: 0.7
-      value: 0.031
+      value: 0.012
       inSlope: 0
       outSlope: 0
       tangentMode: 0
@@ -151080,7 +151128,7 @@ MonoBehaviour:
       outWeight: 0
     - serializedVersion: 3
       time: 1
-      value: 0.024
+      value: 0.004
       inSlope: 0
       outSlope: 0
       tangentMode: 0
@@ -151089,7 +151137,7 @@ MonoBehaviour:
       outWeight: 0
     - serializedVersion: 3
       time: 1.15
-      value: 0.024
+      value: 0.004
       inSlope: 0
       outSlope: 0
       tangentMode: 0
@@ -151102,7 +151150,7 @@ MonoBehaviour:
   gain: 1
   skinFrom: 0.4
   skinTo: 0.6
-  sleevesRolled: 1
+  sleevesRolled: 0
   rolledPad:
     serializedVersion: 2
     m_Curve:
@@ -151126,7 +151174,7 @@ MonoBehaviour:
       outWeight: 0
     - serializedVersion: 3
       time: 0.25
-      value: 0.012
+      value: 0
       inSlope: 0
       outSlope: 0
       tangentMode: 0
@@ -151135,7 +151183,7 @@ MonoBehaviour:
       outWeight: 0
     - serializedVersion: 3
       time: 0.55
-      value: 0.012
+      value: 0
       inSlope: 0
       outSlope: 0
       tangentMode: 0
@@ -151163,6 +151211,23 @@ MonoBehaviour:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
+  easeWristStep: 1
+  stepFrom: 0.66
+  stepTo: 0.78
+  stepUntil: 0.8
+  wristRadius: 0.025
+  stepKeep: 0
+  wristFill: 1.12
+  wristFillFrom: 0.7
+  fingerGirth: 1.1
+  thumbGirth: 0.92
+  rebindTorso: 1
+  torsoKeep: 0.25
+  cuffCap: 1.2
+  forearmLength: 1
+  palmLength: 1
+  fingerLength: 1
+  thumbLength: 1
 --- !u!1001 &1880090689
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -163613,10 +163678,14 @@ PrefabInstance:
       propertyPath: m_CastShadows
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -7511558181221131132, guid: 8675189a4457cbd4da5e683948d26d7c, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 30933f37c6ce2a944a955e3ae60ed234, type: 2}
     - target: {fileID: -5754084199372789682, guid: 8675189a4457cbd4da5e683948d26d7c, type: 3}
       propertyPath: m_Mesh
       value: 
-      objectReference: {fileID: 4300000, guid: ccb8615a40dc4724b85678bd68056c9d, type: 2}
+      objectReference: {fileID: -234719135869418884, guid: 9b1d7bd7dfb6736499131369866c4e39, type: 3}
     - target: {fileID: 919132149155446097, guid: 8675189a4457cbd4da5e683948d26d7c, type: 3}
       propertyPath: m_Name
       value: Model
@@ -176811,7 +176880,7 @@ MonoBehaviour:
   rightSkinCap: {x: -0.0019636275, y: 0.005968325, z: -0.0012560356}
   leftSkinRadius: 0.04558778
   rightSkinRadius: 0.027590573
-  rolledSleeve: {fileID: 11400000, guid: 18815c8cb1ed63c44b6dd58cfb5da64e, type: 2}
+  rolledSleeve: {fileID: 0}
 --- !u!4 &7784125397096892822
 Transform:
   m_ObjectHideFlags: 0

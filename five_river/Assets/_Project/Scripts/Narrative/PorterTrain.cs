@@ -32,6 +32,12 @@ namespace FiveRivers.Narrative
         public static int Count = 2;
         public static float LoadedSpeed = 0.85f, EmptySpeed = 1.3f, HurrySpeed = 1.9f;   // m/s — 60~70 kg 를 진 걸음은 느리다
         public static float StartBehind = 11f, KneelSeconds = 4f;
+        // 2026-11-29 (컷신 화면 확인): VARCO 몸 · 동작은 얼굴이 뿌리의 -X 쪽을 본다. 뿌리를 걷는 방향으로 돌리면 게처럼 옆으로 걷고,
+        // 등 뒤에 붙인 지게가 옆구리에서 수평으로 뻗어 보였다(정면 3 m 카메라로 확인). 모델을 이만큼(Y축) 돌린 자식으로 둔다.
+        public static float ModelYaw = 90f;
+        // 지게 모델(VARCO)은 작대기에 기대 세운 모양으로 만들어져 다리 쪽이 앞으로 나와 있다: 등에 지우면 위가 뒤로 젖혀져 보였다.
+        // 등에 질 때 이만큼(도) 앞으로 숙여 다리 · 위가 척추를 따라 서게 한다. (2026-11-29 컷신 화면 확인)
+        public static float JigeLean = -35f;
 
         enum State { WalkIn, Kneel, WalkOut, Gone }
 
@@ -51,10 +57,17 @@ namespace FiveRivers.Narrative
         readonly List<Porter> porters = new List<Porter>();
         readonly List<GameObject> droppedLoads = new List<GameObject>();
 
+        // 2026-11-29 (사용자 지시 "노무자들이 탄짊어지고 오는 것도 컷신으로 하나 만들고"): 도착 컷신(PorterArrivalDirector)이 본다
+        public Transform Lead => porters.Count > 0 && porters[0].go != null ? porters[0].go.transform : null;
+        public Transform Second => porters.Count > 1 && porters[1].go != null ? porters[1].go.transform : null;
+        public Vector3 LeadDrop => porters.Count > 0 ? porters[0].drop : transform.position;
+
         void Start()
         {
             if (director == null) director = FindFirstObjectByType<FlowDirector>();
             if (director != null) director.Flow.SectionChanged += OnSection;
+            if (director != null && GetComponent<PorterArrivalDirector>() == null)
+                gameObject.AddComponent<PorterArrivalDirector>().Configure(director, this);
         }
 
         void OnDestroy()
@@ -111,8 +124,11 @@ namespace FiveRivers.Narrative
                     delay = i * 2.2f,
                 };
                 p.leave = Ground(BehindPoint(crates[i], StartBehind + 6f, side * 4f));
-                p.go = Instantiate(porterPrefab, p.start, Quaternion.LookRotation(Flat(p.drop - p.start)), transform);
-                p.go.name = "Porter_" + (i + 1);
+                p.go = new GameObject("Porter_" + (i + 1));
+                p.go.transform.SetParent(transform, false);
+                p.go.transform.SetPositionAndRotation(p.start, Quaternion.LookRotation(Flat(p.drop - p.start)));
+                var model = Instantiate(porterPrefab, p.go.transform);
+                model.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.Euler(0f, ModelYaw, 0f));
                 p.go.transform.localScale = Vector3.one * porterScale * (i == 0 ? 1f : 0.97f);
                 foreach (var c in p.go.GetComponentsInChildren<Collider>(true)) Destroy(c);
                 p.anim = p.go.GetComponentInChildren<Animator>();
@@ -199,7 +215,7 @@ namespace FiveRivers.Narrative
             var fwd = Vector3.ProjectOnPlane(p.go.transform.forward, up);
             if (fwd.sqrMagnitude < 1e-4f) return;
             fwd.Normalize();
-            p.jige.transform.SetPositionAndRotation(p.chest.position - fwd * jigeBehind - up * jigeDown, Quaternion.LookRotation(-fwd, up));
+            p.jige.transform.SetPositionAndRotation(p.chest.position - fwd * jigeBehind - up * jigeDown, Quaternion.LookRotation(-fwd, up) * Quaternion.Euler(JigeLean, 0f, 0f));
         }
 
         void LateUpdate()

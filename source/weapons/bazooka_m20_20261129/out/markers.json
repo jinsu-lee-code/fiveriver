@@ -1,0 +1,42 @@
+{
+ "muzzle": [
+  0,
+  0,
+  0.94
+ ],
+ "rearMouth": [
+  0,
+  0,
+  -0.58
+ ],
+ "triggerPoint": [
+  0,
+  -0.092,
+  0.145
+ ],
+ "sightRear": [
+  -0.09,
+  0.052,
+  0.088
+ ],
+ "sightFront": [
+  -0.09,
+  0.052,
+  0.388
+ ],
+ "guardBar": [
+  0,
+  -0.125,
+  0.205
+ ],
+ "gripCentre": [
+  0,
+  -0.13,
+  0.092
+ ],
+ "gripTop": -0.07,
+ "gripBottom": -0.196,
+ "tubeRadius": 0.047,
+ "boreRadius": 0.0445,
+ "triangles": 9240
+}

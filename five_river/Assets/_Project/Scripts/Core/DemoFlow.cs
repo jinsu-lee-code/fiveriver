@@ -54,7 +54,7 @@ namespace FiveRivers.Core
         public float AssaultCap => IsShortCut ? DemoCut.AssaultCap : IsExpanded && config.expandedAssaultCap > 0f ? config.expandedAssaultCap : config.s3Cap;
         // 2026-11-29 (사용자 지시 "5분판으로 따로 하나 만들고"): 5분 시연판(DemoCut). 일반판(확장 흐름)에서만 켜진다.
         public bool IsShortCut => IsExpanded && DemoCut.Active;
-        public float TutorialCap => IsShortCut ? DemoCut.TutorialCap : config.s1Cap;
+        public float TutorialCap => IsShortCut ? DemoCut.TutorialCap : IsExpanded && config.expandedTutorialCap > 0f ? config.expandedTutorialCap : config.s1Cap;
         public float RegroupCap => IsShortCut ? DemoCut.RegroupCap : config.regroupCap;
         public float WestAssaultCap => IsShortCut ? DemoCut.WestAssaultCap : config.westAssaultCap;
         // 시연판은 서쪽 공세 뒤 정적 구간을 건너뛰고 바로 전차로 간다
@@ -286,7 +286,7 @@ namespace FiveRivers.Core
                 case FlowSection.Assault: return sectionStart + AssaultCap;
                 case FlowSection.Silence:
                     if (forcedSilence) return sectionStart + config.forcedSilence;
-                    double end = sectionStart + config.s4Max;
+                    double end = sectionStart + (IsExpanded && !IsShortCut && config.expandedSilenceMax > 0f ? config.expandedSilenceMax : config.s4Max);
                     if (silenceGoalAt >= 0) end = Math.Min(end, Math.Max(silenceGoalAt, sectionStart + config.s4Min));
                     return end;
                 case FlowSection.Tank: return sectionStart + config.s5Cap;
