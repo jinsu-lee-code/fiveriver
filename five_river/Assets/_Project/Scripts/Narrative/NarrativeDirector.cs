@@ -42,6 +42,7 @@ namespace FiveRivers.Narrative
         bool tankFrontLineSaid; // 2026-11-29: 정면에서 쏘려 할 때 분대장의 한 줄 (전차 시도마다 한 번)
         bool resupplied;
         InfiltrationDirector infiltration;
+        NightRunDirector nightRun;
         FortifyDirector fortify;
         MortarDirector mortar;
         public MortarDirector Mortar => mortar;
@@ -103,6 +104,7 @@ namespace FiveRivers.Narrative
             gameObject.AddComponent<TrenchIntroDirector>().Configure(director, subtitles, objective, text, points);
             // 2026-11-30 전체판: 정적 끝의 참호 안 침투
             (infiltration = gameObject.AddComponent<InfiltrationDirector>()).Configure(director, subtitles, objective, text);
+            (nightRun = gameObject.AddComponent<NightRunDirector>()).Configure(director, player, points, flares, subtitles, objective, text);
             (fortify = gameObject.AddComponent<FortifyDirector>()).Configure(director, player, subtitles, objective, text);
             (mortar = gameObject.AddComponent<MortarDirector>()).Configure(director, player, subtitles, objective, text);
         }
@@ -209,12 +211,7 @@ namespace FiveRivers.Narrative
                 if (cut) yield return new WaitWhile(() => blanketCut.Playing);
                 else yield return GlanceAtBlanket();
                 yield return new WaitForSeconds(silenceSettleAfterCut);
-                float quietFrom = Time.time;
-                yield return new WaitUntil(() => resupplied);
-                yield return QuietBeforeInfiltration(quietFrom);
-                silence = null;
-                if (infiltration != null && infiltration.TryBegin()) yield break; // 일반판: 정적 끝에 참호 안 침투
-                director.Flow.ReportGoalMet(FlowSection.Silence);
+                yield return EndSilence();
                 yield break;
             }
             subtitles.Say(text.parkCall1);
@@ -225,11 +222,18 @@ namespace FiveRivers.Narrative
                 yield return new WaitWhile(() => blanketCut.Playing);
             else yield return GlanceAtBlanket();
             yield return new WaitForSeconds(silenceSettleAfterCall);
-            float quietFrom2 = Time.time;
+            yield return EndSilence();
+        }
+
+        // 정적의 끝(두 갈래 공통): 보충 → 고요 → 일반판은 청음초 밤 이동 → 참호 안 침투, 아니면 곧장 정적 완료
+        IEnumerator EndSilence()
+        {
+            float quietFrom = Time.time;
             yield return new WaitUntil(() => resupplied);
-            yield return QuietBeforeInfiltration(quietFrom2);
+            yield return QuietBeforeInfiltration(quietFrom);
+            if (nightRun.Wanted) yield return nightRun.Run(); // 2026-11-30 밤 이동
             silence = null;
-            if (infiltration != null && infiltration.TryBegin()) yield break; // 일반판: 정적 끝에 참호 안 침투
+            if (infiltration != null && infiltration.TryBegin()) yield break;
             director.Flow.ReportGoalMet(FlowSection.Silence);
         }
 
@@ -295,8 +299,10 @@ namespace FiveRivers.Narrative
                     lastCombatHintBright = bright;
                 }
             }
-            if (flow.Section == FlowSection.Silence && resupplied)
-                objective.Hide(); // 보충은 끝났고 호출을 듣는 중
+            // 보충은 끝났고 호출을 듣는 중 — 정적 목표 줄만 내린다(밤 이동 · 침투가 띄운 목표 줄은 두고. 2026-11-30 검수: 매 프레임
+            // 숨겼다 다시 띄워 목표 줄이 거의 안 보이고 표시 소리가 계속 났다)
+            if (flow.Section == FlowSection.Silence && resupplied && objective.Current == text.objectiveSilence)
+                objective.Hide();
 
             // 2026-11-29 (사용자 지시 "지점 위치 표시 해주고"): 목표가 장소 · 사람이면 화면에도 그 자리를 표시한다.
             // 탄약 상자는 가장 가까운 상자(감독이 상자를 더 놓는다), 최만수는 그 사람, 전차 전 참호 끝은 아래 전차 단계에서.

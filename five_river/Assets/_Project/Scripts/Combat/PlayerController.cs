@@ -194,10 +194,13 @@ namespace FiveRivers.Combat
             pitch = Mathf.Clamp(Mathf.MoveTowards(pitch, wanted, degrees), -config.pitchLimit, config.pitchLimit);
         }
 
-        public void Teleport(Transform point)
+        public void Teleport(Transform point) => Teleport(point.position, point.eulerAngles.y);
+
+        // 2026-11-30: 자리 하나로 옮길 때 임시 Transform 을 만들지 않게(침투 · 밤 이동 재시도)
+        public void Teleport(Vector3 position, float yaw)
         {
             body.enabled = false;
-            transform.SetPositionAndRotation(point.position, Quaternion.Euler(0f, point.eulerAngles.y, 0f));
+            transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
             body.enabled = true;
             pitch = 0f;
             recoil = 0f;

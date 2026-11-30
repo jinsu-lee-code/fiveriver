@@ -19,7 +19,7 @@ MonoBehaviour:
   spawnInterval: 3
   health: 100
   moveSpeed: 3.4
-  retreatSpeed: 4.8
+  retreatSpeed: 4
   coverHoldMin: 5
   coverHoldMax: 9
   fireIntervalMin: 2.6

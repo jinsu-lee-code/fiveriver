@@ -117,7 +117,7 @@ MonoBehaviour:
   objectiveRegroupSupply: "탄약 상자에서 예비탄을 보충하라"
   objectiveRegroupTalk: "참호 왼쪽 끝의 최만수에게 다가가라"
   objectiveWest: "참호 왼쪽을 지켜라 · 서쪽 비탈을 막아라"
-  mansuPage: "최만수가 어머니께 보내는 편지"
+  mansuPage: "최만수가 불러 주고 오석구가 받아 적은 편지"
   seokguPage: "오석구가 아내에게 쓰는 편지"
   letterNext: "[Enter]  다음 장"
   letterClose: "[Enter]  편지 접기"
@@ -125,8 +125,8 @@ MonoBehaviour:
   seokguLetter: "여보, 오늘 밤에도 하늘에 해가 몇 번이나 떴다 졌소.\n만수가 제 얘기도 한 줄 써 달라기에 그러마 했소.\n오늘 새로 온 아이 이름은 태석이오.\n이름을 잊을까 봐, 아침이 가기 전에 적어 두오.\n\n다부동에서, 석구"
   mansuLetter:
     speaker: "최만수"
-    text: "\uD615\uB2D8, \uD3B8\uC9C0 \uC4F0\uC2E4 \uB54C \uC81C \uC598\uAE30\uB3C4 \uD55C \uC904 \uC368 \uC8FC\uC774\uC18C. \uC81C\uAC00 \uAE00\uC744 \uBAB0\uB77C\uAC00\uAF2C\uC608."
-    duration: 5
+    text: "형님, 어무이한테 갈 편지 좀 대신 써 주이소. 형님 편지에도 제 얘기 한 줄 넣어 주시고예. 제가 글을 몰라가꼬예."
+    duration: 7.2
     voice: ""
   mansuMorning:
     speaker: "최만수"

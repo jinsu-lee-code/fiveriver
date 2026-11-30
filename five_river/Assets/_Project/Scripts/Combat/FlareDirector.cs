@@ -173,7 +173,7 @@ namespace FiveRivers.Combat
         public static Vector2 ApproachFlareAt = new Vector2(10f, 62f);
         public void LaunchApproach() => LaunchAt(ApproachFlareAt.x, ApproachFlareAt.y);
 
-        void LaunchAt(float x, float z)
+        public void LaunchAt(float x, float z) // 2026-11-30: 밤 이동(NightRunDirector)도 쓴다
         {
             var pos = new Vector3(x, config.launchHeight, z);
             var flare = effects.SpawnTracked(flarePrefab, pos, Quaternion.identity);

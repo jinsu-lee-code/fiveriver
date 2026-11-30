@@ -239,7 +239,8 @@ namespace FiveRivers.Combat
             // the clip's own hand line arrives almost level). The carry is on for the whole advance, the upright
             // walk of the first steps included; the stoop waits for the crouched run.
             float run = Mathf.SmoothStep(0f, 1f, crouchTurn);
-            advanceCarry = Mathf.MoveTowards(advanceCarry, CrouchCarryOverride && state == State.Advance && CrouchAdvance ? 1f : 0f, Time.deltaTime * 4f);
+            // 2026-12-01 (AA 검수: 후퇴 때 소총을 어깨 · 얼굴 높이 수평으로 들어 겨누며 뛰는 것처럼 보였다): 후퇴도 돌격처럼 몸 앞에 비스듬히 낮춰 든다
+            advanceCarry = Mathf.MoveTowards(advanceCarry, CrouchCarryOverride && (state == State.Advance || state == State.Retreat) && CrouchAdvance ? 1f : 0f, Time.deltaTime * 4f);
             float crouchCarry = CrouchCarryOverride ? Mathf.Max(run, Mathf.SmoothStep(0f, 1f, advanceCarry)) : 0f;
             float stride = animator != null ? animator.GetCurrentAnimatorStateInfo(0).normalizedTime * Mathf.PI * 2f : 0f;
             if (handIK != null && crouchCarry > 0f)

@@ -147,6 +147,7 @@ namespace FiveRivers.Narrative
                 w.name = "분대원_" + (i + 1);
                 foreach (var c in w.GetComponentsInChildren<Collider>()) c.enabled = false; // 곁에서 걷는 사람이 플레이어를 밀지 않게
                 walkers.Add(w.transform);
+                SlingRifle(w.transform);
                 var animator = w.GetComponentInChildren<Animator>();
                 if (animator != null)
                 {
@@ -160,6 +161,38 @@ namespace FiveRivers.Narrative
                 }
                 animators.Add(animator);
             }
+        }
+
+        // 2026-11-30 (AA 점검): 정규군 프리팹에는 소총이 없어 분대원들이 맨손으로 전선에 올라갔다 — 새벽 학도병 프리팹이 등에 메는
+        // 소총(DawnM1)을 같은 이름의 뼈에 같은 자리로 붙인다.
+        static Transform slungSource;
+        public static float SlingTowardBack = 0.055f;
+        void SlingRifle(Transform walker)
+        {
+            if (slungSource == null)
+            {
+                var dawn = FindFirstObjectByType<DawnDirector>();
+                slungSource = dawn != null && dawn.ReinforcementPrefab != null ? FindDeep(dawn.ReinforcementPrefab.transform, "DawnM1") : null;
+            }
+            var bone = slungSource != null ? FindDeep(walker, slungSource.parent.name) : null;
+            if (bone == null) return;
+            // 두 모델은 같은 이름의 뼈라도 축 방향이 달라(뼈 기준으로 옮기면 소총이 머리 위에 가로로 떴다) — 두 프리팹의 쉬는 자세에서
+            // 인물 기준(앞 · 옆 · 위)으로 어깨에서 떨어진 만큼 맞춰 놓고, 그 세계 자리 그대로 어깨 뼈에 붙인다
+            var srcRoot = slungSource.root;
+            var offset = srcRoot.InverseTransformDirection(slungSource.position - slungSource.parent.position);
+            var turn = Quaternion.Inverse(srcRoot.rotation) * slungSource.rotation;
+            var rifle = Instantiate(slungSource.gameObject).transform;
+            rifle.localScale = slungSource.lossyScale;
+            // 정규군 등은 학도병보다 얇아 그대로 두면 소총이 등에서 약 10 cm 떴다(AA 검수) — 척추 쪽으로 SlingTowardBack 당긴다
+            rifle.SetPositionAndRotation(bone.position + walker.rotation * offset + walker.forward * SlingTowardBack, walker.rotation * turn);
+            rifle.SetParent(bone, true);
+        }
+
+        static Transform FindDeep(Transform root, string name)
+        {
+            if (root.name == name) return root;
+            foreach (Transform c in root) { var f = FindDeep(c, name); if (f != null) return f; }
+            return null;
         }
 
         public static float FlareAt = 8f;
@@ -261,7 +294,16 @@ namespace FiveRivers.Narrative
                         w.rotation = Quaternion.RotateTowards(w.rotation, Quaternion.LookRotation(heading), 240f * Time.deltaTime);
                 }
                 var a = animators[i];
-                if (a != null) { a.SetFloat(SpeedId, moving ? WalkSpeed : 0f); a.speed = moving ? WalkSpeed / RegularWalkClipSpeed : 0f; } // 멈출 때 제자리걸음 대신 그 자세로 선다
+                if (a != null)
+                {
+                    // 2026-12-01 (AA 검수: 멈추면 걸음 중간 자세로 굳어 "일시정지된 마네킹"): 재생은 멈추지 않고, 멈추면 서 있기로 0.25초,
+                    // 다시 걸으면 걷기로 0.2초 섞어 넘긴다
+                    a.SetFloat(SpeedId, moving ? WalkSpeed : 0f);
+                    a.speed = moving ? WalkSpeed / RegularWalkClipSpeed : 1f;
+                    bool walking = a.GetCurrentAnimatorStateInfo(0).IsName("Walk_Tired") || a.GetNextAnimatorStateInfo(0).IsName("Walk_Tired");
+                    if (!moving && walking && !a.IsInTransition(0)) a.CrossFadeInFixedTime("Idle_Stand", 0.25f);
+                    else if (moving && !walking && !a.IsInTransition(0)) a.CrossFadeInFixedTime("Walk_Tired", 0.2f);
+                }
             }
         }
 

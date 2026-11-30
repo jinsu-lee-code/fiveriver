@@ -108,10 +108,7 @@ namespace FiveRivers.Narrative
                 while (health != null && health.Current <= 0f) yield return null;
                 foreach (var e in men) if (e != null && e.Alive) enemies.Despawn(e); // 쓰러진 몸은 남는다
                 men.Clear();
-                var stand = new GameObject("InfiltrationRetry").transform;
-                stand.SetPositionAndRotation(RetryStand, Quaternion.LookRotation(Vector3.left));
-                player.Teleport(stand);
-                Destroy(stand.gameObject);
+                player.Teleport(RetryStand, -90f); // 서쪽(-x)을 보고
                 var weapons = player.GetComponent<WeaponHolder>();
                 if (weapons != null) weapons.ResetLoadout(false, WeaponSlot.M1);
                 yield return new WaitForSeconds(RetryAfterRestore);

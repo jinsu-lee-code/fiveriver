@@ -23,6 +23,7 @@ namespace FiveRivers.Narrative
         // 재정비 시계가 멈춘 동안 지혈을 끝내 하지 않으면 진행이 막힌다 → HoldTimeout 초 뒤 박용팔이 대신 묶고 넘어간다
         public static float HoldTimeout = 40f;
         public static string PainClip = "Wounded/A_Wounded_PainIdle", WalkClip = "Wounded/A_Wounded_Walk";
+        public static string StudentWalkClip = "A_ROK_Walk_Tired_v2"; // 걸어 나갈 때 다리 · 몸(PlayWalk)
 
         FlowDirector director;
         PlayerController player;
@@ -133,7 +134,7 @@ namespace FiveRivers.Narrative
             if (UnityEngine.AI.NavMesh.SamplePosition(at, out var hit, 2.5f, UnityEngine.AI.NavMesh.AllAreas)) at = hit.position;
             var face = player.transform.position - at; face.y = 0f;
             var go = Instantiate(prefab, at, face.sqrMagnitude > .01f ? Quaternion.LookRotation(face) : Quaternion.identity, transform);
-            go.name = "분대원_2"; // FaceConfig: 화자 "분대원" 의 입
+            go.name = "분대원_2"; // FaceConfig: 화자 "김칠성" 의 입
             wounded = go.transform;
             Play(PainClip);
         }
@@ -141,7 +142,7 @@ namespace FiveRivers.Narrative
         IEnumerator WalkAway()
         {
             if (wounded == null) yield break;
-            Play(WalkClip);
+            PlayWalk();
             // back out of the trench to the rear, then down the path the replacements came up; he leaves when far enough
             var rear = points != null && points.reinforcementsStart != null ? points.reinforcementsStart.position : wounded.position - Vector3.forward * 30f;
             StartCoroutine(KeepWalkingThenLeave(rear));
@@ -175,6 +176,11 @@ namespace FiveRivers.Narrative
                     var next = wounded.position + delta.normalized * Mathf.Min(WalkSpeed * Time.deltaTime, delta.magnitude);
                     if (UnityEngine.AI.NavMesh.SamplePosition(next, out var onMesh, 1.5f, UnityEngine.AI.NavMesh.AllAreas)) next.y = onMesh.position.y;
                     else Ground(ref next);
+                    // 2026-12-01 (재검수: 참호 안 내비메시가 바닥보다 떠 있어 두 발이 떴다): 실제 바닥(충돌면)에 맞춘다 — 자기 몸은 뺀다
+                    float floor = float.NegativeInfinity;
+                    foreach (var hit in Physics.RaycastAll(next + Vector3.up * 1f, Vector3.down, 2.5f, WorldQuery.Solid, QueryTriggerInteraction.Ignore))
+                        if (!hit.transform.IsChildOf(wounded)) floor = Mathf.Max(floor, hit.point.y);
+                    if (!float.IsNegativeInfinity(floor) && Mathf.Abs(floor - next.y) < 0.5f) next.y = floor;
                     wounded.position = next;
                     wounded.rotation = Quaternion.RotateTowards(wounded.rotation, Quaternion.LookRotation(delta), 120f * Time.deltaTime);
                 }
@@ -192,6 +198,50 @@ namespace FiveRivers.Narrative
             animator.applyRootMotion = false;
             if (graph.IsValid()) graph.Destroy();
             AnimationPlayableUtilities.PlayClip(animator, clip, out graph);
+        }
+
+        // 2026-12-01 (AA 검수 반려: 다친 걸음 클립은 발끝으로 깡충 · 다리 엇갈림 · 몸이 뒤를 봄 · 골반이 높아 뜸): 그는 팔을 다쳤다 —
+        // 다리 · 몸은 학도병 지친 걷기(보폭 짧고 발 끄는, 땅에 붙은 클립), 두 팔만 통증 대기(다친 팔을 다른 손으로 감싼 자세)를 얹는다.
+        // 재생 빠르기 = 걷는 속도 ÷ 그 걷기의 디딘 발 속도.
+        void PlayWalk()
+        {
+            var animator = wounded.GetComponentInChildren<Animator>();
+            var pain = Resources.Load<AnimationClip>(PainClip);
+            var walk = StudentWalk();
+            if (animator == null || walk == null || pain == null) { Play(WalkClip); return; }
+            if (graph.IsValid()) graph.Destroy();
+            graph = WalkWithArms(animator, walk, pain, WalkSpeed / DawnDirector.StudentWalkClipSpeed);
+            // (참호 안 높이는 KeepWalkingThenLeave 에서 실제 바닥 충돌면에 맞춘다 — 골반 내리기를 더하면 발목이 기준보다 6 cm 묻혔다)
+        }
+
+        public static PlayableGraph WalkWithArms(Animator animator, AnimationClip walk, AnimationClip arms, float speed)
+        {
+            animator.applyRootMotion = false;
+            var g = PlayableGraph.Create("WoundedWalk");
+            g.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
+            var layers = AnimationLayerMixerPlayable.Create(g, 2);
+            var legs = AnimationClipPlayable.Create(g, walk);
+            legs.SetSpeed(speed);
+            g.Connect(legs, 0, layers, 0); layers.SetInputWeight(0, 1f);
+            g.Connect(AnimationClipPlayable.Create(g, arms), 0, layers, 1); layers.SetInputWeight(1, 1f);
+            var mask = new AvatarMask();
+            for (var part = (AvatarMaskBodyPart)0; part < AvatarMaskBodyPart.LastBodyPart; part++)
+                mask.SetHumanoidBodyPartActive(part, part == AvatarMaskBodyPart.LeftArm || part == AvatarMaskBodyPart.RightArm
+                    || part == AvatarMaskBodyPart.LeftFingers || part == AvatarMaskBodyPart.RightFingers);
+            layers.SetLayerMaskFromAvatarMask(1, mask);
+            AnimationPlayableOutput.Create(g, "Body", animator).SetSourcePlayable(layers);
+            g.Play();
+            return g;
+        }
+
+        // 학도병 덮어쓰기 컨트롤러(AOC_ROK_Student)가 쓰는 지친 걷기
+        AnimationClip StudentWalk()
+        {
+            var dawn = FindFirstObjectByType<DawnDirector>();
+            var a = dawn != null && dawn.ReinforcementPrefab != null ? dawn.ReinforcementPrefab.GetComponentInChildren<Animator>() : null;
+            if (a == null || a.runtimeAnimatorController == null) return null;
+            foreach (var c in a.runtimeAnimatorController.animationClips) if (c != null && c.name == StudentWalkClip) return c;
+            return null;
         }
 
         void Remove()

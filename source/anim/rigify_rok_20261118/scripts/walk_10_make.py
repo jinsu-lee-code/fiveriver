@@ -1,5 +1,9 @@
 # 학도병 지친 걷기 A_ROK_Walk_Tired_v2 — 학도병 모델(SK_CH_ROK_Soldier.fbx, 게임 크기 0.8217)에 맞춘 Rigify 리그로 만든다.
 # 실행 (리그 먼저: ROK_MODEL=student blender -b --factory-startup --python scripts/01_build_rig.py):
+# 2026-12-01: 기본값 = 학도병 지친 걷기 A_ROK_Walk_Tired_v2(발 끌기 · 보폭 짧게 · 디딘 발 0.68 m/s). 정규군 행군 A_ROK_Walk_March 는
+#   ROK_MODEL=student blender -b --python scripts/walk_10_make.py -- render export tag=march name=A_ROK_Walk_March frames=34 speed=1.0
+#     foot_x=0.09 head_pitch=6 chest_pitch=6 pelvis_pitch=5 arm_swing=18 elbow=24 elbow_fwd=14 lift_back=0.20 clear=0.018
+#     k_contact=9 k_load=19 k_mid=9 k_late=11
 #   ROK_MODEL=student blender -b --python scripts/walk_10_make.py -- [render] [export] [blend]
 # 걸음: 반복 1.2초(36프레임 + 첫 프레임 반복), 제자리. 디딘 발은 땅에 붙은 채 일정 속도 SPEED(1.0 m/s, 게임 크기)로 뒤로 간다.
 #   → 게임에서 미끄러지지 않는 재생 배율 = 지면 속도 / (1.0 × 몸 크기 배율). 트럭 1.1 m/s → 1.1.
@@ -38,10 +42,10 @@ TAU = 2 * math.pi
 class Spec:
     # 11-18 이어받은 판의 기본값 (측정 · 렌더로 고름 — README 10번): 34프레임 · 1.0 m/s · 착지 무릎 7 · 체중 받기 20 · 디딤 가운데 11 ·
     # 떼기 39 · 흔들기 57도. 첫 판 기본값은 주석의 "(첫 판 …)".
-    frames = 34            # 한 주기 (첫 판 36: 한 주기 1.2 m라 다리가 닿지 않아 골반을 10 cm 내렸다)
-    speed = 1.00           # 디딘 발이 뒤로 가는 속도 (m/s, 게임 크기)
+    frames = 38            # 2026-12-01 학도병 지친 걷기(AA 검수: 정규군과 같은 사람으로 읽힘) 38 — 이전 34. 한 주기 (첫 판 36: 한 주기 1.2 m라 다리가 닿지 않아 골반을 10 cm 내렸다)
+    speed = 0.68           # 2026-12-01 0.68 (이전 1.00, 보폭 약 25% 짧게) — 디딘 발이 뒤로 가는 속도 (m/s, 게임 크기)
     contact = 0.62         # 한 발이 땅에 있는 비율 (두 발 지지 12% × 2)
-    foot_x = 0.090         # 발목 좌우 (반)
+    foot_x = 0.100         # 발목 좌우 (반)
     toe_out = 7.0          # 발끝 바깥 (도)
     ankle_fwd_mid = 0.05   # 디딤 가운데에서 발목이 골반보다 앞(-)/뒤(+) (첫 판 -0.015: 착지 발이 너무 앞)
     hip_z = 0.776          # 골반(Hips) 평균 높이
@@ -52,18 +56,19 @@ class Spec:
     pelvis_roll = 3.0      # 흔드는 발 쪽 골반이 처짐
     chest_pitch = 15.0     # 지친 등: 가슴이 앞으로 숙음
     chest_yaw = 4.0
-    head_pitch = 20.0      # 몇 걸음 앞 땅을 봄
+    head_pitch = 22.0      # 몇 걸음 앞 땅을 봄
     heel_strike = -10.0    # 뒤꿈치 닿을 때 발끝 듦 (도, -) (첫 판 -11)
     heel_off = 32.0        # 발 떼기 직전 뒤꿈치 듦 (도)
     roll_flat = 0.12       # 디딤 중 발이 평평해지는 때 (뒤꿈치 → 발바닥)
     heel_rise = 0.52       # 뒤꿈치가 들리기 시작하는 때
-    lift_back = 0.20       # 흔들기 앞부분 발목 높이 (뒤에서 듦)
+    lift_back = 0.13       # 2026-12-01 발 끌기 (이전 0.20) — 흔들기 앞부분 발목 높이 (뒤에서 듦)
     swing_toe = 16.0       # 그때 발끝이 아래로 향한 각
-    clear = 0.018          # 흔들기 가운데 발볼이 땅에서 뜨는 높이 (첫 판 0.027 → 발 최저 2.7 cm; 실제 보행 1~2 cm)
-    arm_swing = 11.0       # 어깨에서 팔 흔듦 (도, 반)
+    clear = 0.012          # 2026-12-01 (이전 0.018) — 흔들기 가운데 발볼이 땅에서 뜨는 높이 (첫 판 0.027 → 발 최저 2.7 cm; 실제 보행 1~2 cm)
+    # 2026-11-30 (AA 기준 점검: 팔이 거의 안 흔들려 뻣뻣함): 11 · 16 · 10 → 16 · 22 · 14 (실제 보행 어깨 ±15~20°, 팔꿈치 20~30°; 지친 걸음이라 아래쪽)
+    arm_swing = 8.0        # 2026-12-01 지친 학도병은 팔을 거의 안 흔든다 (11-30 판 16) — 어깨에서 팔 흔듦 (도, 반)
     arm_mean = -2.0        # 팔 평균 (- = 조금 뒤)
-    elbow = 16.0
-    elbow_fwd = 10.0       # 앞으로 흔들 때 더 굽힘
+    elbow = 7.0            # 2026-12-01 재검수: 18 이면 팔뚝이 허리 앞으로 들려 "보이지 않는 상자를 든" 모양 — 지친 팔은 축 늘어진다
+    elbow_fwd = 4.0        # 앞으로 흔들 때 더 굽힘
     arm_out = 7.0          # 팔이 몸통에서 벌어지는 각
     reach = 0.998          # 다리를 이 비율 이상 펴지 않게 골반을 내림 (무릎 최소 = 2·acos(reach): 0.99 → 16도, 0.998 → 7도) (첫 판 0.99)
     reach_over = 1.0       # 골반 내림을 부드럽게 할 때의 여유 배율
@@ -72,12 +77,12 @@ class Spec:
     # 목표(디딤 진행 u 0~1): 착지 k_contact → 체중 받기 최대 k_load(u k_load_u) → 디딤 가운데 최소 k_mid(u k_mid_u) → k_late(u k_late_u).
     # 그 뒤(다른 발이 닿은 뒤)는 떼는 다리가 골반 높이를 정하지 않는다 — 뒤꿈치를 들어 닿고, 무릎은 결과로 굽는다.
     knee_drive = 1.0
-    k_contact = 9.0
-    k_load = 19.0
+    k_contact = 12.0       # 2026-12-01 무릎 더 굽힘 (이전 9 · 19 · 9 · 11)
+    k_load = 24.0
     k_load_u = 0.16
-    k_mid = 9.0
+    k_mid = 15.0
     k_mid_u = 0.45
-    k_late = 11.0
+    k_late = 16.0
     k_late_u = 0.72
     k_push = 12.0          # 다른 발이 닿는 순간 떼는 다리 무릎 (실제 보행 약 5~10도)
     k_toeoff = 38.0        # 발끝이 떨어지는 순간 (실제 보행 35~40도)
@@ -94,6 +99,13 @@ class Spec:
 
 S = Spec()
 OPT = {a.split("=", 1)[0]: a.split("=", 1)[1] for a in argv if "=" in a}
+# 2026-11-30: 같은 리그로 자세만 다른 걷기를 만든다 — name=클립 이름, Spec 값은 그 이름=값 으로 덮어쓴다
+# (정규군 행군: name=A_ROK_Walk_March chest_pitch=6 head_pitch=6 ...; 학도병 지친 걷기는 기본값)
+NAME = OPT.get("name", NAME)
+for _k, _v in OPT.items():
+    if hasattr(Spec, _k) and not isinstance(getattr(Spec, _k), property):
+        setattr(S, _k, type(getattr(Spec, _k))(float(_v)))
+        print("SPEC", _k, getattr(S, _k))
 TAG = OPT.get("tag", "")
 if TAG:
     OUT = os.path.join(C.WORK, "walk", "v2_" + TAG)

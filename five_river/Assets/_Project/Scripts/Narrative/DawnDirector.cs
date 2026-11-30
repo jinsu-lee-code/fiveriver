@@ -16,7 +16,10 @@ namespace FiveRivers.Narrative
         // 2026-11-30 (사용자 지시 "처음에는 정규군이랑 같이 가는 식으로"): 전체판 오프닝 · 박격포 부상병은 정규군 분대원(학도병 아님)
         [SerializeField] GameObject regularPrefab;
         [SerializeField] int reinforcements = 4;
-        [SerializeField] float walkSpeed = 1.1f;
+        [SerializeField] float walkSpeed = 0.8f;
+        // 2026-12-01 (AA 검수: 학도병과 정규군 걸음이 같은 사람으로 읽힘): 학도병 지친 걷기를 보폭 짧게 · 발 끌며 다시 만들었다 —
+        // 디딘 발 0.68 m/s(1배). 걷는 속도도 1.1 → 0.8 m/s 로 낮춰 재생 1.2배 남짓(빨리 돌린 종종걸음 아니게)
+        public static float StudentWalkClipSpeed = 0.68f;
 
         [Header("새벽 보충병 수송")]
         [SerializeField] DawnTruckSequence truckPrefab;
@@ -255,7 +258,7 @@ namespace FiveRivers.Narrative
                 {
                     animator.applyRootMotion=false;
                     animator.SetFloat(SpeedId,walkSpeed);
-                    animator.speed=walkSpeed/1.0f; // the students' walk covers 1.0 m/s at rate 1 (A_ROK_Walk_Tired_v2, 2026-11-24)
+                    animator.speed=walkSpeed/StudentWalkClipSpeed; // 학도병 지친 걷기의 디딘 발 속도(1배 재생)
                     animator.Play("Walk_Tired",0,i*.23f);
                 }
                 walkerAnimators.Add(animator);

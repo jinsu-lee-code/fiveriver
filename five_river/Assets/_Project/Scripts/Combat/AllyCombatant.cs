@@ -555,7 +555,7 @@ namespace FiveRivers.Combat
                 if (slung) { weapon.SetPositionAndRotation(slungPosition, slungRotation); riflePose.ApplySlungArms(); slungNow = true; }
                 bool portArms = !slung && director.Flow.IsExpanded && (section == FlowSection.HillAssault || section == FlowSection.Dawn)
                     && riflePose.ApplyPortArms(clipAdvance ? 0f : advance, clipRun ? 0f : run, section == FlowSection.Dawn ? 1f : 0f);
-                if (portArms && (clipRun || clipAdvance)) Clips.HoldMovingRifle(weapon, clipRun ? run : 0f, clipAdvance ? advance : 0f);
+                if (portArms && (clipRun || clipAdvance)) { Clips.HoldMovingRifle(weapon, clipRun ? run : 0f, clipAdvance ? advance : 0f); if (advance + run > 0.05f) riflePose.GripHands(); }
                 NoteCarry(slung ? "slung" : portArms ? $"port a{StateWeight(CrouchRunRifleId):0.00} r{StateWeight(RunRifleId):0.00}" : "carry");
                 // stopping at cover (Advancing off) or the controller cutting run ↔ crouched advance in one frame moved the
                 // rifle from the clip's track to the standing port arms at once: count those as a change of hold too

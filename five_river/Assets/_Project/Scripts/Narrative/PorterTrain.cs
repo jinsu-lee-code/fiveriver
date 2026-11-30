@@ -30,7 +30,11 @@ namespace FiveRivers.Narrative
 
         public static bool Enabled = true;
         public static int Count = 2;
-        public static float LoadedSpeed = 0.85f, EmptySpeed = 1.3f, HurrySpeed = 1.9f;   // m/s — 60~70 kg 를 진 걸음은 느리다
+        // m/s — 60~70 kg 를 진 걸음은 느리다. 2026-11-30 (AA 점검): 빈 걸음 1.3 · 서두름 1.9 는 동작 발 속도(크기 1.5 에서 약 0.6)의
+        // 2~3배라 몸만 미끄러졌다 → 1.0 · 1.2 로 낮추고 재생 빠르기를 맞춘다(WalkFootSpeed, 2배 남짓까지)
+        public static float LoadedSpeed = 0.55f, EmptySpeed = 0.6f, HurrySpeed = 0.7f; // 2026-12-01 AA 검수: 재생 1.5배 안(빨리 돌린 종종걸음 아니게)
+        // 동작에서 디딘 발이 뒤로 가는 속도(크기 1, 2026-11-30 측정): A_Porter_Walk_Loaded · A_Porter_Walk_Empty
+        public static readonly float[] WalkFootSpeed = { 0.285f, 0.305f }; // 240칸 측정 0.32 · 0.35 → 게임과 같은 조건에서 디딘 발이 앞으로 0.16 m/s 밀림(1.25배), 0.24 로는 뒤로 0.21(1.53배) → 0.27 로는 뒤로 0.17(1.36배) — 동작 안 걸음 속도가 고르지 않아(5초 한 판) 한 배율로 0 이 안 된다, 가운데 1.29배(0.285 · 0.305). 동작을 다시 만드는 게 근본
         public static float StartBehind = 11f, KneelSeconds = 4f;
         // 2026-11-29 (컷신 화면 확인): VARCO 몸 · 동작은 얼굴이 뿌리의 -X 쪽을 본다. 뿌리를 걷는 방향으로 돌리면 게처럼 옆으로 걷고,
         // 등 뒤에 붙인 지게가 옆구리에서 수평으로 뻗어 보였다(정면 3 m 카메라로 확인). 모델을 이만큼(Y축) 돌린 자식으로 둔다.
@@ -51,6 +55,7 @@ namespace FiveRivers.Narrative
             public Vector3 start, drop, leave;
             public float stateAt, speed, delay;
             public int clip = -1;
+            public AnimationClipPlayable[] walks = new AnimationClipPlayable[2];
             public Transform hips, chest, neck;
         }
 
@@ -183,6 +188,7 @@ namespace FiveRivers.Narrative
                 var c = AnimationClipPlayable.Create(p.graph, clips[i]);
                 c.SetTime(Random.value * clips[i].length);
                 p.graph.Connect(c, 0, p.mixer, i);
+                if (i < 2) p.walks[i] = c;
             }
             output.SetSourcePlayable(p.mixer);
             p.graph.Play();
@@ -205,6 +211,61 @@ namespace FiveRivers.Narrative
 
         const float JigeModelHeight = 1.0f;
 
+        // 2026-12-01 (AA 검수: 걷는 내내 두 팔이 A 자로 벌어져 손이 상자 밖으로 나왔다): 짐을 진 지게꾼은 가슴 앞에서 멜빵을 쥔다 —
+        // 동작 뒤에 두 손을 어깨 앞 아래(StrapHold, 몸 기준 옆 · 위 · 앞)로 두 뼈 IK 로 옮긴다. 팔꿈치는 아래 · 바깥 · 조금 뒤로.
+        // 몸통 기준(척추 위 · 가슴 앞 · 안쪽, m · 모델 크기 1): 허리를 숙인 지게꾼에게 몸 세로 기준으로 잡으면 손이 몸 앞 멀리 나갔다
+        public static Vector3 StrapHold = new Vector3(0.02f, -0.10f, 0.04f); // 어깨 관절 기준. 앞 0.10 이면 손이 가슴에서 26 cm 떠 있었다(재검수) — 겨드랑이 앞 멜빵 위로
+        void HoldStraps(Porter p)
+        {
+            if (p.jige == null || p.anim == null || !p.anim.isHuman || p.hips == null || p.neck == null) return;
+            var body = p.go.transform;
+            float s = body.lossyScale.y;
+            var up = (p.neck.position - p.hips.position).normalized;                       // 척추 방향
+            var fwd = Vector3.ProjectOnPlane(body.forward, up).normalized;                  // 가슴이 향한 쪽
+            var right = Vector3.Cross(up, fwd);
+            foreach (var (upper, fore, hand, side) in new[] { (HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, -1f), (HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, 1f) })
+            {
+                Transform u = p.anim.GetBoneTransform(upper), f = p.anim.GetBoneTransform(fore), h = p.anim.GetBoneTransform(hand);
+                if (u == null || f == null || h == null) continue;
+                var target = u.position + (right * (StrapHold.x * side) + up * StrapHold.y + fwd * StrapHold.z) * s;
+                Reach(u, f, h, target, right * side * 0.35f - up - fwd * 0.6f); // 팔꿈치는 몸 옆으로 붙여 아래 · 뒤로
+                // 손바닥이 위로 펴져 "접시를 받친" 모양이었다 — 손가락이 멜빵을 따라 어깨 쪽(척추 위 · 조금 몸 쪽)을 가리키게 손목을 돌린다
+                var middle = p.anim.GetBoneTransform(side < 0f ? HumanBodyBones.LeftMiddleProximal : HumanBodyBones.RightMiddleProximal);
+                if (middle != null)
+                {
+                    var along = middle.position - h.position;
+                    if (along.sqrMagnitude > 1e-6f) h.rotation = Quaternion.FromToRotation(along, (up - fwd * 0.35f).normalized) * h.rotation;
+                }
+                CurlFingers(p.anim, side < 0f, (up - fwd * 0.35f).normalized, -fwd);
+            }
+        }
+        // 멜빵을 감아쥔다: 네 손가락 마디를 손바닥 쪽(가슴 쪽)으로 굽힌다 — 손목만 돌리면 손가락이 펴진 채였다(재검수)
+        static readonly float[] CurlAngles = { 55f, 60f, 40f };
+        static void CurlFingers(Animator a, bool left, Vector3 fingerDir, Vector3 palmToward)
+        {
+            var axis = Vector3.Cross(fingerDir, palmToward).normalized;
+            var first = left ? HumanBodyBones.LeftIndexProximal : HumanBodyBones.RightIndexProximal;
+            for (int finger = 0; finger < 4; finger++)
+                for (int joint = 0; joint < 3; joint++)
+                {
+                    var b = a.GetBoneTransform((HumanBodyBones)((int)first + finger * 3 + joint));
+                    if (b != null) b.rotation = Quaternion.AngleAxis(CurlAngles[joint], axis) * b.rotation;
+                }
+        }
+
+        static void Reach(Transform upper, Transform fore, Transform hand, Vector3 target, Vector3 elbowHint)
+        {
+            float a = Vector3.Distance(upper.position, fore.position), b = Vector3.Distance(fore.position, hand.position);
+            var delta = target - upper.position;
+            float d = Mathf.Clamp(delta.magnitude, Mathf.Abs(a - b) + 0.001f, a + b - 0.001f);
+            var axis = delta.normalized;
+            var bend = Vector3.ProjectOnPlane(elbowHint, axis).normalized;
+            float along = (a * a - b * b + d * d) / (2f * d), height = Mathf.Sqrt(Mathf.Max(0f, a * a - along * along));
+            var elbow = upper.position + axis * along + bend * height;
+            upper.rotation = Quaternion.FromToRotation(fore.position - upper.position, elbow - upper.position) * upper.rotation;
+            fore.rotation = Quaternion.FromToRotation(hand.position - fore.position, upper.position + axis * d - fore.position) * fore.rotation;
+        }
+
         // 애니메이터 뒤: 척추(골반 → 목) 방향을 따라 지게를 등에 붙인다 — 허리를 굽히면 지게도 같이 기운다
         void PlaceJige(Porter p)
         {
@@ -220,7 +281,7 @@ namespace FiveRivers.Narrative
 
         void LateUpdate()
         {
-            for (int i = 0; i < porters.Count; i++) PlaceJige(porters[i]);
+            for (int i = 0; i < porters.Count; i++) { PlaceJige(porters[i]); HoldStraps(porters[i]); }
         }
 
         void Update()
@@ -236,6 +297,10 @@ namespace FiveRivers.Narrative
                     float w = p.mixer.GetInputWeight(k);
                     p.mixer.SetInputWeight(k, Mathf.MoveTowards(w, k == p.clip ? 1f : 0f, Time.deltaTime / 0.3f));
                 }
+                // 걷기 재생 빠르기 = 움직이는 속도 ÷ (동작의 디딘 발 속도 × 크기) — 1배로 두면 발보다 몸이 빨라 미끄러졌다
+                float scale = p.go.transform.lossyScale.y;
+                for (int k = 0; k < 2; k++)
+                    if (p.walks[k].IsValid()) p.walks[k].SetSpeed(Mathf.Clamp(p.speed / (WalkFootSpeed[k] * scale), 0.5f, 1.8f));
                 if (now < p.stateAt) continue;
                 switch (p.state)
                 {

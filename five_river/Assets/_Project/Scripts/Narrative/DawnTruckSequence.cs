@@ -104,6 +104,7 @@ namespace FiveRivers.Narrative
             ground = terrain;
             joinEnd = destination;
             walkingSpeed = Mathf.Max(.1f, speed);
+            walkPlaybackRate = walkingSpeed / DawnDirector.StudentWalkClipSpeed; // 걷는 속도에 맞춘 재생 빠르기(발이 미끄러지지 않게)
             approachStart = arrivalStart.position;
             approachEnd = arrivalStop.position;
             startRotation = arrivalStart.rotation;

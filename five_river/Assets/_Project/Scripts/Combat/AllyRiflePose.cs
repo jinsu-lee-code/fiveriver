@@ -260,6 +260,14 @@ namespace FiveRivers.Combat
             Grip(rightFingers, rightThumb, rightIndex, rightLittle, true);
         }
 
+        // 2026-12-01 (AA 검수: 숙여 달리기 동작에서 박용팔의 왼손이 펴진 채 손가락이 서고 소총이 손바닥에 얹혀 떠 있었다):
+        // 달리기 동작이 소총을 들고 있을 때도 두 손가락은 소총을 감싸 쥔다
+        public void GripHands()
+        {
+            Grip(leftFingers, leftThumb, leftIndex, leftLittle, false);
+            Grip(rightFingers, rightThumb, rightIndex, rightLittle, true);
+        }
+
         void ApplyStandingReady()
         {
             // Only the opt-in standing actor uses these contacts. The source grip placed

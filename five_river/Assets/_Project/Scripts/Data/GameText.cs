@@ -82,13 +82,16 @@ namespace FiveRivers.Data
         public string objectiveRegroupSupply = "탄약 상자에서 예비탄을 보충하라";
         public string objectiveRegroupTalk = "참호 왼쪽 끝의 최만수에게 다가가라";
         public string objectiveWest = "참호 왼쪽을 지켜라 · 서쪽 비탈을 막아라";
-        public string mansuPage = "최만수가 어머니께 보내는 편지";
+        // 2026-11-30 기획 검토 문제 8: 만수는 글을 모른다 — 누가 썼는지 드러낸다
+        public string mansuPage = "최만수가 불러 주고 오석구가 받아 적은 편지";
         public string seokguPage = "오석구가 아내에게 쓰는 편지";
         public string letterNext = "[Enter]  다음 장";
         public string letterClose = "[Enter]  편지 접기";
         public string missionReturn = "[Enter]  처음 화면으로";
         public string seokguLetter = "여보, 오늘 밤에도 하늘에 해가 몇 번이나 떴다 졌소.\n만수가 제 얘기도 한 줄 써 달라기에 그러마 했소.\n오늘 새로 온 아이 이름은 태석이오.\n이름을 잊을까 봐, 아침이 가기 전에 적어 두오.\n\n다부동에서, 석구";
-        public Line mansuLetter = new Line { speaker = "최만수", text = "형님, 편지 쓰실 때 제 얘기도 한 줄 써 주이소. 제가 글을 몰라가꼬예.", duration = 5f };
+        // 2026-11-30 (사람처럼 완주 확인): 오프닝의 대필 부탁은 가까이 가야만 들린다 — 반드시 듣는 재정비 대사가 두 부탁을 다 담는다
+        // (결과 화면 제목 "최만수가 불러 주고 오석구가 받아 적은 편지" · 석구 편지 "만수가 제 얘기도 한 줄 써 달라기에")
+        public Line mansuLetter = new Line { speaker = "최만수", text = "형님, 어무이한테 갈 편지 좀 대신 써 주이소. 형님 편지에도 제 얘기 한 줄 넣어 주시고예. 제가 글을 몰라가꼬예.", duration = 7.2f };
         public Line mansuMorning = new Line { speaker = "최만수", text = "아침 되면… 좀 조용해지겠지예.", duration = 3f };
         public Line westWarning = new Line { speaker = "박용팔", text = "옆구리다! 서쪽이다잉!", duration = 3f };
         public Line mansuLost = new Line { speaker = "박용팔", text = "만수야!", duration = 2f };
