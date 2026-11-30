@@ -1,0 +1,70 @@
+{
+ "before": {
+  "terrain": {
+   "verts": 302766,
+   "faces": 605108,
+   "boundary_edges": 0,
+   "nonmanifold_edges": 0,
+   "loose_verts": 0
+  },
+  "water": {
+   "verts": 30031,
+   "faces": 45941,
+   "boundary_edges": 14015,
+   "nonmanifold_edges": 0,
+   "loose_verts": 0
+  }
+ },
+ "coast_smooth": {
+  "edge_verts": 18336,
+  "moved_mean": 0.009241931439951764,
+  "moved_max": 0.029205003004409088
+ },
+ "water_components_before": 56,
+ "water_removed_tiny": 1,
+ "water_joined": 18,
+ "water_join_gaps": [
+  0.143,
+  0.085,
+  0.031,
+  0.143,
+  0.024,
+  0.031,
+  0.048,
+  0.107,
+  0.045,
+  0.036,
+  0.088,
+  0.17,
+  0.046,
+  0.176,
+  0.087,
+  0.144,
+  0.107,
+  0.063
+ ],
+ "water_bed_gap": {
+  "checked": 30053,
+  "min": -0.018591120839118958,
+  "p5": 0.009333506226539612,
+  "median": 0.013673484325408936,
+  "below_bed": 108,
+  "raised_to_bed_plus_0.004": 175
+ },
+ "after": {
+  "terrain": {
+   "verts": 302766,
+   "faces": 605108,
+   "boundary_edges": 0,
+   "nonmanifold_edges": 0,
+   "loose_verts": 0
+  },
+  "water": {
+   "verts": 30434,
+   "faces": 46124,
+   "boundary_edges": 14417,
+   "nonmanifold_edges": 0,
+   "loose_verts": 0
+  }
+ }
+}

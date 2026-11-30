@@ -163,6 +163,8 @@ namespace FiveRivers.UI
             if (quitKb != null && quitKb.escapeKey.wasPressedThisFrame) { SetQuitConfirm(true); return; }
             if (GameSoundSetting.HandleInput(soundSetting)) return;
 
+            // 2026-11-30: 티저 · 날짜 카드가 도는 동안은 시작 화면이 입력을 받지 않는다(티저 건너뛰기 Enter 가 한 번 더 시작으로 읽히지 않게)
+            if ((teaser != null && teaser.Playing) || (intro != null && intro.Playing)) return;
             float pulse = 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 2.4f);
             startPrompt.alpha = pulse;
 
