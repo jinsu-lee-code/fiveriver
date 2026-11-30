@@ -154,7 +154,7 @@ land = co[:, 2] > SEA_Z
 done = np.zeros(len(co), bool)
 for li, (t, line) in enumerate(LINES):
     ins = inside(X, Y, occupied_poly(line)) & land & ~done
-    if li == 0: occ[ins] = t + .6
+    if li == 0: occ[ins] = -1.0   # 38선 북쪽은 첫 장면부터 적의 땅(붉게)
     else:
         d1 = dist(X[ins], Y[ins], line); d0 = dist(X[ins], Y[ins], LINES[li - 1][1])
         occ[ins] = t + MOVE * d0 / np.maximum(d0 + d1, 1e-6)
@@ -175,15 +175,23 @@ for m in me.materials:
     dfc = timev.outputs[0].driver_add("default_value"); dfc.driver.expression = f"frame / {FPS}"
     sub = nt.nodes.new("ShaderNodeMath"); sub.operation = "SUBTRACT"
     nt.links.new(timev.outputs[0], sub.inputs[0]); nt.links.new(aoc.outputs["Fac"], sub.inputs[1])
-    sm = nt.nodes.new("ShaderNodeMapRange"); sm.inputs[1].default_value = 0; sm.inputs[2].default_value = 0.5; sm.inputs[3].default_value = 0; sm.inputs[4].default_value = .68
+    # 2026-11-30 (사용자 지시 "티저에서 붉은색 확실히 구별되게 해놔 우리쪽은 파란색으로 칠하고"): 적이 차지한 땅은 붉게, 우리 땅은 파랗게.
+    # 지형 명암(산 그림자)은 그대로 두고 색만 바꾼다(COLOR 섞기). 전선이 지나가는 순간 파랑 → 빨강.
+    sm = nt.nodes.new("ShaderNodeMapRange"); sm.inputs[1].default_value = 0; sm.inputs[2].default_value = 0.5; sm.inputs[3].default_value = 0; sm.inputs[4].default_value = 1
     nt.links.new(sub.outputs[0], sm.inputs[0])
+    tint = nt.nodes.new("ShaderNodeMixRGB"); tint.blend_type = "MIX"
+    tint.inputs[1].default_value = (0.08, 0.36, 1.0, 1)     # 우리 쪽: 파랑
+    tint.inputs[2].default_value = (0.90, 0.01, 0.02, 1)    # 적: 빨강(주황으로 보이지 않게 진하게)
+    nt.links.new(sm.outputs[0], tint.inputs[0])
     fv = nt.nodes.new("ShaderNodeValue"); fv.name = "washfade"; fv.outputs[0].default_value = 1.0
-    mul = nt.nodes.new("ShaderNodeMath"); mul.operation = "MULTIPLY"; nt.links.new(sm.outputs[0], mul.inputs[0]); nt.links.new(fv.outputs[0], mul.inputs[1])
-    red = nt.nodes.new("ShaderNodeMixRGB"); red.blend_type = "MULTIPLY"; red.inputs[2].default_value = (1.0, 0.22, 0.15, 1)
-    nt.links.new(mul.outputs[0], red.inputs[0])
-    if src is not None: nt.links.new(src, red.inputs[1])
-    else: red.inputs[1].default_value = bc.default_value
-    nt.links.new(red.outputs[0], bc)
+    amount = nt.nodes.new("ShaderNodeMath"); amount.operation = "MULTIPLY"; amount.inputs[1].default_value = 0.86
+    nt.links.new(fv.outputs[0], amount.inputs[0])
+    paint = nt.nodes.new("ShaderNodeMixRGB"); paint.blend_type = "COLOR"
+    nt.links.new(amount.outputs[0], paint.inputs[0])
+    if src is not None: nt.links.new(src, paint.inputs[1])
+    else: paint.inputs[1].default_value = bc.default_value
+    nt.links.new(tint.outputs[0], paint.inputs[2])
+    nt.links.new(paint.outputs[0], bc)
     for t, v in ((0, 1.0), (TITLE_AT, 1.0), (TITLE_AT + 1.2, 0.35)):
         fv.outputs[0].default_value = v; fv.outputs[0].keyframe_insert("default_value", frame=F(t))
 om = bpy.data.materials.new("ocean"); om.use_nodes = True
