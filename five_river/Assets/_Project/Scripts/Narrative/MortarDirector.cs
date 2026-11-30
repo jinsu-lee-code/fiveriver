@@ -10,7 +10,7 @@ using UnityEngine.Playables;
 namespace FiveRivers.Narrative
 {
     // 2026-11-30 전체판 30분 확장 (구상 문서 우선순위 5 "박격포 · 부상자"): 참호 안 침투를 막은 뒤 박격포 탄막이 한 번 더
-    // 떨어지고, 오프닝에 함께 올라온 보충병이 팔을 다친 채 참호 옆에 서 있다(Varco injured_pain_idle). 다가가 F 를 길게
+    // 떨어지고, 오프닝에 함께 올라온 분대원이 팔을 다친 채 참호 옆에 서 있다(Varco injured_pain_idle). 다가가 F 를 길게
     // 눌러 지혈하면(HoldTask) 박용팔이 그를 뒤로 보내고, 그는 다친 걸음(injured_walk)으로 참호 뒤로 걸어 나간다.
     // 끌기 · 들것 · 1인칭 손 동작은 쓰지 않는다. 시연판 · 전시판에는 없다. 새 사건 · 대사: 기획(D) · 고증 확인 필요.
     public sealed class MortarDirector : MonoBehaviour
@@ -42,7 +42,7 @@ namespace FiveRivers.Narrative
             shelling = FindFirstObjectByType<ShellingDirector>();
             points = FindFirstObjectByType<LevelPoints>();
             var dawn = FindFirstObjectByType<DawnDirector>();
-            if (dawn != null) prefab = dawn.ReinforcementPrefab;
+            if (dawn != null) prefab = dawn.RegularPrefab;
             ground = Terrain.activeTerrain;
             if (director != null) director.Flow.SectionChanged += OnSectionChanged;
         }
@@ -112,7 +112,7 @@ namespace FiveRivers.Narrative
             if (UnityEngine.AI.NavMesh.SamplePosition(at, out var hit, 2.5f, UnityEngine.AI.NavMesh.AllAreas)) at = hit.position;
             var face = player.transform.position - at; face.y = 0f;
             var go = Instantiate(prefab, at, face.sqrMagnitude > .01f ? Quaternion.LookRotation(face) : Quaternion.identity, transform);
-            go.name = "보충병_2"; // FaceConfig: 화자 "보충병" 의 입
+            go.name = "분대원_2"; // FaceConfig: 화자 "분대원" 의 입
             wounded = go.transform;
             Play(PainClip);
         }
@@ -127,18 +127,35 @@ namespace FiveRivers.Narrative
             yield return new WaitForSeconds(4f); // the scene goes on once he is on his way
         }
 
+        // 2026-11-30 화면 확인: 곧장 뒤로 가면 참호 벽 판자 · 뒤쪽 모래주머니를 뚫고 올라섰다 → 걸을 수 있는 길(내비메시)의
+        // 모퉁이를 따라 참호 바닥으로 걸어 참호 끝 출구로 나간다. 높이도 내비메시에 붙인다.
         IEnumerator KeepWalkingThenLeave(Vector3 rear)
         {
+            var path = new UnityEngine.AI.NavMeshPath();
+            Vector3[] corners = null;
+            int corner = 1;
+            if (UnityEngine.AI.NavMesh.SamplePosition(wounded.position, out var from, 2f, UnityEngine.AI.NavMesh.AllAreas)
+                && UnityEngine.AI.NavMesh.SamplePosition(rear, out var to, 4f, UnityEngine.AI.NavMesh.AllAreas)
+                && UnityEngine.AI.NavMesh.CalculatePath(from.position, to.position, UnityEngine.AI.NavMesh.AllAreas, path)
+                && path.corners.Length > 1)
+                corners = path.corners;
             while (wounded != null)
             {
                 if (!director.Flow.Paused)
                 {
-                    var to = rear - wounded.position; to.y = 0f;
-                    if (to.sqrMagnitude < .25f || Flat(wounded.position - player.transform.position).magnitude > LeaveFar) break;
-                    var next = wounded.position + to.normalized * WalkSpeed * Time.deltaTime;
-                    Ground(ref next);
+                    if (Flat(wounded.position - player.transform.position).magnitude > LeaveFar) break;
+                    var target = corners != null ? corners[Mathf.Min(corner, corners.Length - 1)] : rear;
+                    var delta = target - wounded.position; delta.y = 0f;
+                    if (delta.sqrMagnitude < .04f)
+                    {
+                        if (corners == null || ++corner >= corners.Length) break;
+                        continue;
+                    }
+                    var next = wounded.position + delta.normalized * Mathf.Min(WalkSpeed * Time.deltaTime, delta.magnitude);
+                    if (UnityEngine.AI.NavMesh.SamplePosition(next, out var onMesh, 1.5f, UnityEngine.AI.NavMesh.AllAreas)) next.y = onMesh.position.y;
+                    else Ground(ref next);
                     wounded.position = next;
-                    wounded.rotation = Quaternion.RotateTowards(wounded.rotation, Quaternion.LookRotation(to), 120f * Time.deltaTime);
+                    wounded.rotation = Quaternion.RotateTowards(wounded.rotation, Quaternion.LookRotation(delta), 120f * Time.deltaTime);
                 }
                 yield return null;
             }

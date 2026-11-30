@@ -21948,6 +21948,7 @@ MonoBehaviour:
   moon: {fileID: 410087040}
   view: {fileID: 336457033}
   reinforcementPrefab: {fileID: 8889836471100385725, guid: 3bb07ecb47e8540418ef91eb493a79da, type: 3}
+  regularPrefab: {fileID: 126496447091615100, guid: 808d400af56239c4690bed52042ee484, type: 3}
   reinforcements: 4
   walkSpeed: 1.1
   truckPrefab: {fileID: 2834565022587197494, guid: 640c246974f26fa4ebbeef240e9cddf8, type: 3}

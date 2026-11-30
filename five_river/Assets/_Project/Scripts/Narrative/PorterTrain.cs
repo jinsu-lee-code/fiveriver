@@ -273,7 +273,17 @@ namespace FiveRivers.Narrative
             j.transform.SetParent(transform, true);
             // 등에 있던 자리 아래 땅에, 지게 다리로 서서 작대기에 기댄 듯 상자 쪽으로 10° 기운다 (중심이 지게 한가운데라 높이 절반만큼 올린다)
             var tilt = Quaternion.LookRotation(-fwd, Vector3.up) * Quaternion.Euler(10f, 0f, 0f);
-            j.transform.SetPositionAndRotation(Ground(pos) + tilt * Vector3.up * (jigeHeight * 0.5f), tilt);
+            var ground = Ground(pos);
+            j.transform.SetPositionAndRotation(ground + tilt * Vector3.up * (jigeHeight * 0.5f), tilt);
+            // 2026-11-30 빌드 플레이 확인: 모델 중심이 지게 한가운데가 아니라 내려놓은 지게가 땅 위 40 cm 쯤 떠 있었다 →
+            // 실제 메시 바닥을 재어 다리가 땅에 닿게(2 cm 묻히게) 내린다.
+            var renderers = j.GetComponentsInChildren<Renderer>();
+            if (renderers.Length > 0)
+            {
+                float bottom = float.PositiveInfinity;
+                foreach (var r in renderers) bottom = Mathf.Min(bottom, r.bounds.min.y);
+                j.transform.position += Vector3.up * (ground.y - 0.02f - bottom);
+            }
             droppedLoads.Add(j);
         }
 

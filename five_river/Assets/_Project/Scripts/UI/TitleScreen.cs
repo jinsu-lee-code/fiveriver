@@ -23,6 +23,7 @@ namespace FiveRivers.UI
         TMP_Text quitHint;
         bool confirmingQuit;
         IntroCard intro;
+        TeaserVideo teaser;
         float shownAt;
         bool wasTitle;
 
@@ -150,6 +151,7 @@ namespace FiveRivers.UI
             group.blocksRaycasts = isTitle;
             if (!isTitle) { SetQuitConfirm(false); return; }
             if (intro != null && intro.Playing) { SetQuitConfirm(false); return; } // 컷씬이 시작 키를 받는다
+            if (teaser != null && teaser.Playing) { SetQuitConfirm(false); return; } // 2026-11-30 티저가 건너뛰기 키를 받는다
             var quitKb = Keyboard.current;
             if (confirmingQuit)
             {
@@ -170,8 +172,14 @@ namespace FiveRivers.UI
             bool start = (kb != null && (kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame))
                          || (mouse != null && mouse.leftButton.wasPressedThisFrame);
             if (!start) return;
-            if (intro != null) intro.Play(() => director.Flow.StartRun(), director.InputGate);
-            else director.Flow.StartRun();
+            System.Action showIntro = () =>
+            {
+                if (intro != null) intro.Play(() => director.Flow.StartRun(), director.InputGate);
+                else director.Flow.StartRun();
+            };
+            // 2026-11-30: 실행 후 처음 시작할 때만 티저(왜 이 능선에서 싸우는가) → 날짜 카드
+            if (!TeaserVideo.PlayedThisLaunch && (teaser = TeaserVideo.Create()) != null) teaser.Play(showIntro);
+            else showIntro();
         }
     }
 }

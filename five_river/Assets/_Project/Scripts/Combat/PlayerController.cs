@@ -37,6 +37,7 @@ namespace FiveRivers.Combat
         public bool Crouched { get; private set; }
         public bool Sprinting { get; private set; }
         public static bool DebugForceSprint; // capture/review tools only
+        public static float SpeedCap; // 0 = 제한 없음 (ApproachDirector 가 행렬과 걷는 동안만 건다)
         public bool Aiming { get; set; }
         // 크게 맞은 뒤의 손 떨림 (2026-11-24, WoundAftermathDirector): 시선에 더하는 좌우(x) · 위아래(y) 도. 실제 탄도에도 실린다.
         public Vector2 AimTremor { get; set; }
@@ -88,6 +89,7 @@ namespace FiveRivers.Combat
 
             float speed = Crouched ? config.crouchSpeed : Sprinting ? config.sprintSpeed : config.walkSpeed;
             if (Aiming) speed *= config.aimSpeedScale;
+            if (SpeedCap > 0f) speed = Mathf.Min(speed, SpeedCap); // 2026-11-30 전체판 오프닝: 보충 행렬과 같은 걸음
             var planar = transform.TransformDirection(new Vector3(MoveInput.x, 0f, MoveInput.y)) * speed;
 
             if (body.isGrounded && verticalSpeed < 0f) verticalSpeed = -1f;

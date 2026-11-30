@@ -13,6 +13,8 @@ namespace FiveRivers.Narrative
         [SerializeField] Light moon;
         [SerializeField] Camera view;
         [SerializeField] GameObject reinforcementPrefab;
+        // 2026-11-30 (사용자 지시 "처음에는 정규군이랑 같이 가는 식으로"): 전체판 오프닝 · 박격포 부상병은 정규군 분대원(학도병 아님)
+        [SerializeField] GameObject regularPrefab;
         [SerializeField] int reinforcements = 4;
         [SerializeField] float walkSpeed = 1.1f;
 
@@ -27,7 +29,8 @@ namespace FiveRivers.Narrative
         public DawnTruckSequence TruckSequence => truckSequence;
         public Transform Truck => truckSequence != null ? truckSequence.transform : null;
         public Transform TruckStop => truckArrivalStop;
-        public GameObject ReinforcementPrefab => reinforcementPrefab; // 2026-11-30 전체판 오프닝 · 부상병도 같은 학도병
+        public GameObject ReinforcementPrefab => reinforcementPrefab;
+        public GameObject RegularPrefab => regularPrefab != null ? regularPrefab : reinforcementPrefab;
         public Vector3 DawnLightEuler => dawnLightEuler;
         public Transform TaeSeok => director.Flow.IsExpanded ? climber : truckSequence != null ? truckSequence.JoinedLead : walkers.Count > 0 ? walkers[0] : null;
         [SerializeField] FiveRivers.Data.GameText.Line arrivalNarration = new FiveRivers.Data.GameText.Line
@@ -69,10 +72,11 @@ namespace FiveRivers.Narrative
             if (director.Flow.IsExpanded)
             {
                 (hill = gameObject.AddComponent<HillAssaultDirector>()).Configure(director, this, points, view);
-                // 2026-11-30 전체판 오프닝: 학도병 보충 행렬과 참호로 올라오기 (ApproachDirector, 시연판은 스스로 건너뜀)
-                gameObject.AddComponent<ApproachDirector>().Configure(director, points, reinforcementPrefab, view);
+                // 2026-11-30 전체판 오프닝: 정규군 분대원들과 참호로 올라오기 (ApproachDirector, 시연판은 스스로 건너뜀)
+                gameObject.AddComponent<ApproachDirector>().Configure(director, points, RegularPrefab, view);
                 gameObject.AddComponent<SummitDawnDirector>().Configure(director, FindFirstObjectByType<FiveRivers.Combat.PlayerController>(), this, FindFirstObjectByType<FiveRivers.UI.ObjectiveDisplay>());
             }
+            DarkenNight();
             nightLight = moon.color;
             nightIntensity = moon.intensity;
             nightRotation = moon.transform.rotation;
@@ -88,6 +92,42 @@ namespace FiveRivers.Narrative
                 runtimeSky.SetFloat("_DawnBlend",0f);
                 RenderSettings.skybox=runtimeSky;
             }
+        }
+
+        // 2026-11-30 (사용자 지시 "밤의 밝기를 아예 어둡게 만들어서 조명탄이 터졌을때 적이 보여서 공포와 어둠에서 오는 처절함을
+        // 느낄수있게"): 밤의 달빛 · 주변광 · 안개빛을 줄이고, 노출을 NightExposureDrop 단 내리는 전용 볼륨을 위에 얹는다. 조명탄 빛은
+        // FlareConfig 에서 같은 만큼(2^단) 올려, 조명탄 아래는 전과 같은 밝기이고 그 밖은 어둠 — 적은 조명탄이 터져야 보인다.
+        // 새벽이 오는 만큼(blend) 이 어둠은 걷힌다(새벽 장면은 전과 같다). 씬 값은 바꾸지 않는다(실행 중에만).
+        public static float NightMoonScale = .35f, NightAmbientScale = .35f, NightFogScale = .45f, NightExposureDrop = 1.3f;
+        public static bool DarkNight = true;
+        UnityEngine.Rendering.Volume nightDark;
+
+        void DarkenNight()
+        {
+            if (!DarkNight) return;
+            moon.intensity *= NightMoonScale;
+            foreach (var l in FindObjectsByType<Light>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (l != moon && l.type == LightType.Directional && l.name.StartsWith("Moon")) l.intensity *= NightMoonScale;
+            RenderSettings.ambientSkyColor *= NightAmbientScale;
+            RenderSettings.ambientEquatorColor *= NightAmbientScale;
+            RenderSettings.ambientGroundColor *= NightAmbientScale;
+            RenderSettings.fogColor *= NightFogScale;
+            // 밤 노출: 밑에 깔린 전역 볼륨의 노출에서 NightExposureDrop 만큼 뺀 값을 우선순위 높은 볼륨으로 덮는다
+            float baseExposure = 0f;
+            foreach (var v in FindObjectsByType<UnityEngine.Rendering.Volume>(FindObjectsSortMode.None))
+                if (v.isGlobal && v.sharedProfile != null && v.weight > .5f && v.sharedProfile.TryGet<UnityEngine.Rendering.Universal.ColorAdjustments>(out var ca) && ca.postExposure.overrideState)
+                    baseExposure = Mathf.Max(baseExposure, ca.postExposure.value);
+            var go = new GameObject("[NightDark20261130]");
+            go.transform.SetParent(transform, false);
+            nightDark = go.AddComponent<UnityEngine.Rendering.Volume>();
+            nightDark.isGlobal = true;
+            nightDark.priority = 40f;
+            var profile = ScriptableObject.CreateInstance<UnityEngine.Rendering.VolumeProfile>();
+            profile.name = "NightDark_Runtime";
+            var grade = profile.Add<UnityEngine.Rendering.Universal.ColorAdjustments>(false);
+            grade.postExposure.Override(baseExposure - NightExposureDrop);
+            nightDark.sharedProfile = profile;
+            nightDark.weight = 1f;
         }
 
         void OnDestroy()
@@ -123,6 +163,7 @@ namespace FiveRivers.Narrative
         void Update()
         {
             var flow = director.Flow;
+            if (nightDark != null) { float e = blend * blend * (3f - 2f * blend); nightDark.weight = 1f - e; }
             if (flow.Section == FlowSection.Dawn || flow.Section == FlowSection.HillAssault || flow.Section == FlowSection.Result)
             {
                 float duration = Mathf.Max(1f, director.Config.dawnDuration);

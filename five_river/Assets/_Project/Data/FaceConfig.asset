@@ -24,9 +24,9 @@ MonoBehaviour:
   - speaker: "\uC724\uD0DC\uC11D"
     actor: "\uD559\uB3C4\uBCD1 \uC724\uD0DC\uC11D"
   - speaker: "\uC778\uC194 \uBCD1\uC7A5"
-    actor: "\uBCF4\uCDA9\uBCD1_1"
-  - speaker: "\uBCF4\uCDA9\uBCD1"
-    actor: "\uBCF4\uCDA9\uBCD1_2"
+    actor: "\uBD84\uB300\uC6D0_1"
+  - speaker: "\uBD84\uB300\uC6D0"
+    actor: "\uBD84\uB300\uC6D0_2"
   speechFill: 0.85
   lipSync:
     openJaw: 0.85
