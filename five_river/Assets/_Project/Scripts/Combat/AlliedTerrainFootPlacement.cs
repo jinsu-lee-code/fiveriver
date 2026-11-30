@@ -17,7 +17,7 @@ namespace FiveRivers.Combat
         Mesh mesh;
         Transform[] skinBones;
         Leg left, right;
-        bool isPark, isClimber, ready;
+        bool isPark, isClimber, isWalker, ready;
         Transform actorRoot, hips, spine;
         float standingDrop;
         float MaximumCorrection => isClimber ? .3f : MaximumLift;
@@ -88,6 +88,16 @@ namespace FiveRivers.Combat
             Initialize();
         }
 
+        /// <summary>2026-11-30 (사용자 지시 "걸어가는게 무릎이 … 해부학적 · 물리적으로 어긋나니 고쳐"): 오프닝 행렬(ApproachDirector)의
+        /// 분대원도 오르막에서 발이 땅에 묻히지 않게(실측 최대 7 cm 침투) 조작 학습 구간에서 발을 땅에 맞춘다.</summary>
+        public void ConfigureWalker(Transform root)
+        {
+            if (root == null || !transform.IsChildOf(root) || actor != null) return;
+            actorRoot = root;
+            isWalker = true;
+            Initialize();
+        }
+
         void Initialize()
         {
             ready = false;
@@ -149,7 +159,8 @@ namespace FiveRivers.Combat
             LeftMinimumGap = RightMinimumGap = float.NaN;
             if (!ready || (actor != null && !actor.isActiveAndEnabled) || actorRoot == null || !animator.isActiveAndEnabled || skin.sharedMesh != mesh
                 || director == null || director.Flow == null || (!isPark && director.Flow.Paused) || !director.Flow.IsExpanded || ground == null || ground.terrainData == null
-                || (director.Flow.Section != FlowSection.HillAssault && director.Flow.Section != FlowSection.Dawn)) return;
+                || (director.Flow.Section != FlowSection.HillAssault && director.Flow.Section != FlowSection.Dawn
+                    && !(isWalker && director.Flow.Section == FlowSection.Tutorial))) return;
             var current = animator.GetCurrentAnimatorStateInfo(0);
             bool transition = animator.IsInTransition(0);
             var next = transition ? animator.GetNextAnimatorStateInfo(0) : current;
@@ -166,7 +177,8 @@ namespace FiveRivers.Combat
             float rootGap = actorRoot.position.y - rootHeight;
             if (rootGap < -.16f || rootGap > (PreparingHillLanding ? HillLandingHeight : .16f)) return;
             bool settle = !transition && StandStill(current);
-            bool hillWalker = UsesHillWalkContact && director.Flow.Section == FlowSection.HillAssault;
+            // 2026-11-30: 오프닝 행렬(isWalker)도 같은 걷기 접지 — 학생 걸음 클립을 정규군 몸에 쓰면 디딘 발이 6~9 cm 떠 있었다
+            bool hillWalker = UsesHillWalkContact && (director.Flow.Section == FlowSection.HillAssault || (isWalker && director.Flow.Section == FlowSection.Tutorial));
             bool fromWalk = current.IsName("Walk_Tired");
             float walkContact = !transition && fromWalk ? 1f : 0f;
             if (hillWalker && transition)
