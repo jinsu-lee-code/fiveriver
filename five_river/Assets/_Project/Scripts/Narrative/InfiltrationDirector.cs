@@ -66,7 +66,7 @@ namespace FiveRivers.Narrative
         {
             var flow = director != null ? director.Flow : null;
             if (running != null) return true; // 이미 싸우는 중: 끝나면 이 감독이 구간 완료를 보고한다
-            if (!Enabled || flow == null || !flow.IsExpanded || flow.IsShortCut || enemies == null || text == null)
+            if (!Enabled || flow == null || !flow.IsExpanded || enemies == null || text == null)
                 return false;
             if (flow.Section != FlowSection.Silence) return false;
             running = StartCoroutine(Fight());

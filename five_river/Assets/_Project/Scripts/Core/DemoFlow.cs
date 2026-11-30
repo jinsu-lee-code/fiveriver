@@ -50,15 +50,13 @@ namespace FiveRivers.Core
         // 2026-11-29 (사용자 지시 "방어구간 줄이고 … 스토리 몰입 위해 방어전 길이 줄이기"): 정찰 · 주 공세 상한. 일반판은
         // 전용 값(FlowConfig.expandedScoutCap · expandedAssaultCap), 전시판은 종전 s2Cap · s3Cap (BALANCE 1-2 검산 그대로).
         // 화면의 남은 시간 막대(HoldTimerDisplay)도 이 값을 쓴다.
-        public float ScoutCap => IsShortCut ? DemoCut.ScoutCap : IsExpanded && config.expandedScoutCap > 0f ? config.expandedScoutCap : config.s2Cap;
-        public float AssaultCap => IsShortCut ? DemoCut.AssaultCap : IsExpanded && config.expandedAssaultCap > 0f ? config.expandedAssaultCap : config.s3Cap;
-        // 2026-11-29 (사용자 지시 "5분판으로 따로 하나 만들고"): 5분 시연판(DemoCut). 일반판(확장 흐름)에서만 켜진다.
-        public bool IsShortCut => IsExpanded && DemoCut.Active;
-        public float TutorialCap => IsShortCut ? DemoCut.TutorialCap : IsExpanded && config.expandedTutorialCap > 0f ? config.expandedTutorialCap : config.s1Cap;
-        public float RegroupCap => IsShortCut ? DemoCut.RegroupCap : config.regroupCap;
-        public float WestAssaultCap => IsShortCut ? DemoCut.WestAssaultCap : config.westAssaultCap;
+        public float ScoutCap => IsExpanded && config.expandedScoutCap > 0f ? config.expandedScoutCap : config.s2Cap;
+        public float AssaultCap => IsExpanded && config.expandedAssaultCap > 0f ? config.expandedAssaultCap : config.s3Cap;
+        public float TutorialCap => IsExpanded && config.expandedTutorialCap > 0f ? config.expandedTutorialCap : config.s1Cap;
+        public float RegroupCap => config.regroupCap;
+        public float WestAssaultCap => config.westAssaultCap;
         // 시연판은 서쪽 공세 뒤 정적 구간을 건너뛰고 바로 전차로 간다
-        FlowSection AfterWestAssault => IsShortCut ? FlowSection.Tank : FlowSection.Silence;
+        FlowSection AfterWestAssault => FlowSection.Silence;
 
         public FlowSection Section { get; private set; } = FlowSection.Title;
         public bool IsExpanded => !config.legacyExhibitMode;
@@ -286,7 +284,7 @@ namespace FiveRivers.Core
                 case FlowSection.Assault: return sectionStart + AssaultCap;
                 case FlowSection.Silence:
                     if (forcedSilence) return sectionStart + config.forcedSilence;
-                    double end = sectionStart + (IsExpanded && !IsShortCut && config.expandedSilenceMax > 0f ? config.expandedSilenceMax : config.s4Max);
+                    double end = sectionStart + (IsExpanded && config.expandedSilenceMax > 0f ? config.expandedSilenceMax : config.s4Max);
                     if (silenceGoalAt >= 0) end = Math.Min(end, Math.Max(silenceGoalAt, sectionStart + config.s4Min));
                     return end;
                 case FlowSection.Tank: return sectionStart + config.s5Cap;

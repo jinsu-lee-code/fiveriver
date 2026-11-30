@@ -44,7 +44,7 @@ namespace FiveRivers.Combat
             {
                 case FlowSection.Scout:
                     // 2026-11-29 (5분 시연판, 처음 하는 사람 시선 평가 "첫 45초에 아무 사건이 없다"): 시연판은 정찰 조명탄을 바로 올린다
-                    Schedule(director.Flow.IsShortCut ? DemoScoutFlareDelay : config.scoutFlareDelay, false);
+                    Schedule(config.scoutFlareDelay, false);
                     break;
                 case FlowSection.Assault:
                     Schedule(config.assaultFirstDelay, true);
@@ -61,7 +61,6 @@ namespace FiveRivers.Combat
                     ClearAll();
                     nextLaunch = float.PositiveInfinity;
                     // 시연판: 조작 학습 중에도 골짜기 위로 조명탄 한 발 — 어디를 봐야 하는지, 어떤 밤인지 글 없이 보여 준다
-                    if (t.To == FlowSection.Tutorial && director.Flow.IsShortCut) Schedule(DemoTutorialFlareDelay, false);
                     break;
                 default:
                     nextLaunch = float.PositiveInfinity; // 이미 뜬 조명탄은 다 타고 꺼진다
@@ -112,7 +111,6 @@ namespace FiveRivers.Combat
         // 시작 화면 뒤 들판에도 조명탄이 주기적으로 올라 이 게임의 핵심 장면(어둠 속 들판이 조명탄에 드러나는 순간)을 보여 준다.
         // 회차가 시작되면(조작 학습) ClearAll 로 지워지고, 그 순간은 날짜 화면(검은 화면)이 가린다.
         public static bool TitleFlares = true;
-        public static float DemoTutorialFlareDelay = 4f, DemoScoutFlareDelay = 2f;
         public static float TitleFirstDelay = 1.2f, TitleInterval = 13f;
         float nextTitleFlare = -1f;
 

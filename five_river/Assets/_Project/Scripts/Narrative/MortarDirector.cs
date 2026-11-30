@@ -63,7 +63,7 @@ namespace FiveRivers.Narrative
             get
             {
                 var flow = director != null ? director.Flow : null;
-                return Enabled && flow != null && flow.IsExpanded && !flow.IsShortCut && flow.Section == FlowSection.Silence
+                return Enabled && flow != null && flow.IsExpanded && flow.Section == FlowSection.Silence
                     && text != null && player != null && prefab != null && Resources.Load<AnimationClip>(PainClip) != null;
             }
         }

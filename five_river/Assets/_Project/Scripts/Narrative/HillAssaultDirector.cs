@@ -240,7 +240,7 @@ namespace FiveRivers.Narrative
                 // 2026-11-30 (전체판 30분 확장): 일반판은 새벽 전에 정상 역습을 한 번 막는다. 시연판은 그대로 새벽.
                 if (Distance(goal) <= SummitReach)
                 {
-                    if (flow.IsShortCut || HoldTotal <= 0) flow.ReportGoalMet(FlowSection.HillAssault);
+                    if (HoldTotal <= 0) flow.ReportGoalMet(FlowSection.HillAssault);
                     else BeginHold();
                 }
                 else ShowGuide(cueText, Guide(cueText, goal), goal);
@@ -257,10 +257,6 @@ namespace FiveRivers.Narrative
                 return;
             }
             stage++;
-            // 2026-11-29 (사용자 지시 "글이나 대사 없어도 이해가 되는 부분으로 구성해", 5분 시연판): 처음 하는 사람 시선 평가에서
-            // 능선 → 정상 사이 약 40초가 적도 사건도 없는 빈 걷기였다. 시연판은 능선 단계를 건너뛰어 위 비탈을 정리하면 바로
-            // 정상 단계로 — 정상의 마지막 수비병이 걷는 동안 나타난다.
-            if (stage == Stage.Ridge && flow.IsShortCut) stage = Stage.Summit;
             defenders.Clear();
             switch (stage)
             {

@@ -30,9 +30,6 @@ namespace FiveRivers.Tests
         [SetUp]
         public void SetUp()
         {
-            // 2026-11-29: 5분 시연판 스위치(에디터 세션 · 실행 인자)가 켜져 있어도 전체판 규칙을 검사한다
-            demoWas = DemoCut.Active;
-            DemoCut.Active = false;
             config = UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<FlowConfig>(FlowConfigPath));
             config.legacyExhibitMode = true;
             tank = AssetDatabase.LoadAssetAtPath<TankConfig>(TankConfigPath);
@@ -57,10 +54,7 @@ namespace FiveRivers.Tests
         public void TearDown()
         {
             UnityEngine.Object.DestroyImmediate(config);
-            DemoCut.Active = demoWas;
         }
-
-        bool demoWas;
 
         [Test]
         public void ExpandedMission_WaitsForObjectivesAndMaintainsIndependentCheckpoints()
@@ -239,57 +233,10 @@ namespace FiveRivers.Tests
         // 2026-11-29 (사용자 지시 "방어구간 줄이고 … 스토리 몰입 위해 방어전 길이 줄이기"): 일반판 정찰 · 주 공세는 전용 상한으로
         // 끝나고(남은 적은 물러간다), 전시판은 종전 s2Cap · s3Cap 그대로다 (BALANCE 1-2 검산 T1~T7).
         [Test]
-        // 2026-11-29 (사용자 지시 "5분판으로 따로 하나 만들고"): 시연판은 구간을 짧게 자르고 서쪽 공세 뒤 정적을 건너뛰어 전차로 간다.
-        public void Demo5_CutsTheSections_AndGoesFromWestStraightToTheTank()
+        public void FullRun_GoesThroughTheSilence()
         {
             config.legacyExhibitMode = false;
-            bool was = DemoCut.Active;
-            DemoCut.Active = true;
-            try
             {
-                Assert.IsTrue(flow.IsShortCut);
-                Assert.AreEqual(DemoCut.ScoutCap, flow.ScoutCap);
-                Assert.AreEqual(DemoCut.AssaultCap, flow.AssaultCap);
-                Assert.AreEqual(DemoCut.RegroupCap, flow.RegroupCap);
-                Assert.AreEqual(DemoCut.WestAssaultCap, flow.WestAssaultCap);
-                Assert.GreaterOrEqual(DemoCut.AssaultCap, 45f, "마지막 물결(40초)이 나올 시간");
-                Assert.GreaterOrEqual(DemoCut.WestAssaultCap, 40f, "최만수 전사(30초) 장면이 끝날 시간");
-                // 사람 속도로 전차가 3분 반 안에 오도록 (조작 학습 · 정찰 · 주 공세 · 재정비 · 서쪽 공세 상한의 합)
-                Assert.LessOrEqual(DemoCut.TutorialCap + DemoCut.ScoutCap + DemoCut.AssaultCap + DemoCut.RegroupCap + DemoCut.WestAssaultCap, 210f);
-
-                flow.StartRun();
-                flow.Tick(DemoCut.TutorialCap + Step);
-                Assert.AreEqual(FlowSection.Scout, flow.Section, "조작 학습 상한에서 정찰");
-                flow.Tick(DemoCut.ScoutCap + Step);
-                Assert.AreEqual(FlowSection.Assault, flow.Section);
-                flow.Tick(DemoCut.AssaultCap + Step);
-                Assert.AreEqual(FlowSection.Regroup, flow.Section);
-                flow.Tick(DemoCut.RegroupCap + Step);
-                Assert.AreEqual(FlowSection.WestAssault, flow.Section);
-                flow.Tick(DemoCut.WestAssaultCap + Step);
-                Assert.AreEqual(FlowSection.Tank, flow.Section, "정적 구간 없이 전차");
-
-                flow.AbortToTitle();
-                flow.StartRun();
-                flow.ReportGoalMet(FlowSection.Tutorial);
-                flow.ReportGoalMet(FlowSection.Scout);
-                flow.ReportGoalMet(FlowSection.Assault);
-                flow.ReportGoalMet(FlowSection.Regroup);
-                flow.ReportGoalMet(FlowSection.WestAssault);
-                Assert.AreEqual(FlowSection.Tank, flow.Section, "목표를 이뤄도 정적 없이 전차");
-            }
-            finally { DemoCut.Active = was; }
-        }
-
-        [Test]
-        public void FullRun_StillGoesThroughTheSilence_WhenTheDemoIsOff()
-        {
-            config.legacyExhibitMode = false;
-            bool was = DemoCut.Active;
-            DemoCut.Active = false;
-            try
-            {
-                Assert.IsFalse(flow.IsShortCut);
                 Assert.AreEqual(config.regroupCap, flow.RegroupCap);
                 Assert.AreEqual(config.westAssaultCap, flow.WestAssaultCap);
                 flow.StartRun();
@@ -300,7 +247,6 @@ namespace FiveRivers.Tests
                 flow.ReportGoalMet(FlowSection.WestAssault);
                 Assert.AreEqual(FlowSection.Silence, flow.Section);
             }
-            finally { DemoCut.Active = was; }
         }
 
         [Test]

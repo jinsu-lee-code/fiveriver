@@ -136,9 +136,6 @@ namespace FiveRivers.Tutorial
                 ? flow.SectionTime >= config.promptDelay : Time.time - FiveRivers.Narrative.ApproachDirector.EndedAt >= config.promptDelay);
             bool inTutorial = active && flow.Section == FlowSection.Tutorial && promptReady;
             bool leftover = active && flow.Section != FlowSection.Tutorial && tracker != null && !tracker.Complete;
-            // 2026-11-29 (사용자 지시 "글이나 대사 없어도 이해가 되는 부분으로 구성해", 5분 시연판): 시연판은 조작 학습이 20초라
-            // 거의 모두에게 남은 조작 목록(글자)과 검은 표적 판자가 밤새 남는다. 시연판은 첫 교전(정찰)까지만 남긴다.
-            if (leftover && flow.IsShortCut && flow.Section != FlowSection.Scout) leftover = false;
             // The practice board stands 18 m in front of the trench. It stayed there for the whole night, a black
             // man-shaped board in the middle of the fighting (2026-11-15). It is kept only while it is needed: on the
             // title and in the tutorial, and afterwards while the shot at it is still owed.

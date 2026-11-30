@@ -85,9 +85,6 @@ namespace FiveRivers.DebugTools
                     flow.ReportGoalMet(FlowSection.WestAssault);
                     Log("Simulated regroup and western objective completion.");
                 }
-                // 2026-11-29: 5분 시연판(DemoCut)은 서쪽 공세 뒤 정적을 건너뛰고 바로 전차로 간다
-                if (flow.IsShortCut) Check(run, "demo skips silence", flow.Section == FlowSection.Tank);
-                else
                 {
                     Check(run, "reached silence", flow.Section == FlowSection.Silence);
                     flow.ReportGoalMet(FlowSection.Silence);

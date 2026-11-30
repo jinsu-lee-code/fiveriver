@@ -11,7 +11,7 @@ namespace FiveRivers.Narrative
     // 일반판 회차 시작에 신병 오석구가 정규군 분대원들(2026-11-30 사용자 지시 "처음에는 정규군이랑 같이 가는 식으로", 학도병은 결말의 윤태석만)과 함께 참호 뒤 길(reinforcementsStart → reinforcementsEnd)로
     // 올라와, 참호 끝에서 박용팔 · 최만수를 만나고 분대장 곁 제자리(playerSpawn)로 간다. 그동안 조작 안내와 분대장의
     // 첫 대사는 기다린다(TutorialDirector · TrenchIntroDirector가 Active · EndedAt을 본다). 걷는 동안 시점 · 이동 연습은
-    // 저절로 채워진다. 시연판(IsShortCut)과 전시판에는 없다. 새 동작은 쓰지 않는다(정규군 지친 걸음 그대로).
+    // 저절로 채워진다. 전시판에는 없다. 새 동작은 쓰지 않는다(정규군 지친 걸음 그대로).
     public sealed class ApproachDirector : MonoBehaviour
     {
         public static bool Enabled = true;
@@ -84,7 +84,7 @@ namespace FiveRivers.Narrative
             if (t.To == FlowSection.Tutorial && t.Reason == TransitionReason.RunStart)
             {
                 var flow = director.Flow;
-                if (Enabled && flow.IsExpanded && !flow.IsShortCut && points != null && points.reinforcementsStart != null
+                if (Enabled && flow.IsExpanded && points != null && points.reinforcementsStart != null
                     && points.reinforcementsEnd != null && player != null && text != null)
                 {
                     // 같은 순간 다른 감독이 플레이어를 출발 자리로 옮기고 목표 줄을 지운다 — 그다음 프레임에 시작한다.

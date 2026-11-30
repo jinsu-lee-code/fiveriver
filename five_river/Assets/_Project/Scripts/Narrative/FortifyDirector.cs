@@ -10,7 +10,7 @@ namespace FiveRivers.Narrative
 {
     // 2026-11-30 전체판 30분 확장 (구상 문서 우선순위 3의 "진지 보강"): 일반판 재정비에서 탄약을 보충한 뒤, 최만수와 이야기하기
     // 전에 앞 흉벽 두 군데를 한 단 더 쌓는다. 표시된 자리에 서서 F 를 길게 누르면(HoldTask) 모래주머니 한 줄이 그 위에 놓인다.
-    // 1인칭 손 동작은 쓰지 않는다(진행 칸 · 결과물 · 소리). 시연판(IsShortCut)과 전시판에는 없다. 새 문구: 기획(D) 확인 필요.
+    // 1인칭 손 동작은 쓰지 않는다(진행 칸 · 결과물 · 소리). 전시판에는 없다. 새 문구: 기획(D) 확인 필요.
     public sealed class FortifyDirector : MonoBehaviour
     {
         public static bool Enabled = true;
@@ -56,7 +56,7 @@ namespace FiveRivers.Narrative
             get
             {
                 var flow = director != null ? director.Flow : null;
-                return Enabled && flow != null && flow.IsExpanded && !flow.IsShortCut && text != null && player != null && Source() != null;
+                return Enabled && flow != null && flow.IsExpanded && text != null && player != null && Source() != null;
             }
         }
 

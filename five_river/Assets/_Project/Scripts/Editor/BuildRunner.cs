@@ -19,16 +19,6 @@ namespace FiveRivers.EditorTools
         [MenuItem("FiveRivers/Build/Windows Release")]
         public static void BuildRelease() => Build(false);
 
-        // 2026-11-29 (사용자 지시 "5분판으로 따로 하나 만들고 그걸 영상하고 소개할 걸로 하나 빌드해"): 5분 시연판(DemoCut).
-        // 이 빌드에만 FIVERIVERS_DEMO5 를 정의한다(프로젝트 설정은 그대로). 출력 Builds/WindowsDemo5.
-        [MenuItem("FiveRivers/Build/Windows Demo 5min")]
-        public static void BuildDemo5() { demo5 = true; try { Build(false); } finally { demo5 = false; } }
-
-        [MenuItem("FiveRivers/Build/Windows Demo 5min (Development)")]
-        public static void BuildDemo5Development() { demo5 = true; try { Build(true); } finally { demo5 = false; } }
-
-        static bool demo5;
-
         static void ApplyPlayerSettings()
         {
             PlayerSettings.companyName = "FiveRivers";
@@ -78,20 +68,18 @@ namespace FiveRivers.EditorTools
 
         static void BuildPlayer(bool development)
         {
-            string dir = demo5 ? (development ? "Builds/WindowsDemo5Dev" : "Builds/WindowsDemo5")
-                : development ? "Builds/WindowsDev" : "Builds/Windows";
+            string dir = development ? "Builds/WindowsDev" : "Builds/Windows";
             var options = new BuildPlayerOptions
             {
                 scenes = new[] { DabudongSetup.ScenePath },
                 locationPathName = dir + "/FiveRivers.exe",
                 target = BuildTarget.StandaloneWindows64,
                 options = development ? BuildOptions.Development : BuildOptions.None,
-                extraScriptingDefines = demo5 ? new[] { "FIVERIVERS_DEMO5" } : null,
             };
             var report = BuildPipeline.BuildPlayer(options);
             var s = report.summary;
             var sb = new StringBuilder();
-            sb.AppendLine($"result={s.result} development={development} demo5={demo5}");
+            sb.AppendLine($"result={s.result} development={development}");
             sb.AppendLine($"output={Path.GetFullPath(dir)}");
             sb.AppendLine($"size={s.totalSize / (1024f * 1024f):0.0}MB time={s.totalTime.TotalSeconds:0}s errors={s.totalErrors} warnings={s.totalWarnings}");
             foreach (var m in report.steps.SelectMany(st => st.messages).Where(m => m.type == LogType.Error || m.type == LogType.Exception))
