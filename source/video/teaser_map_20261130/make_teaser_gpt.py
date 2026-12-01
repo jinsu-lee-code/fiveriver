@@ -388,9 +388,9 @@ def sound(path, ch, t0, keys):
     s = seqs.new_sound(os.path.basename(path), path, ch, F(t0))
     for t, v in keys: s.volume = v; s.keyframe_insert("volume", frame=F(t))
     s.frame_final_end = min(s.frame_final_end, F(T_END))
-sound(os.path.join(AUDIO, "AMB", "AMB_Night_Hills_Loop.wav"), 1, 0.0, [(0, 0), (1.5, .55), (T_END - 2, .45), (T_END, 0)])
-sound(os.path.join(AUDIO, "AMB", "AMB_Battle_Distant_Loop.wav"), 2, 5.2, [(5.2, 0), (7.0, .7), (17, .5), (31, .25), (TITLE_AT, 0)])
-sound(os.path.join(AUDIO, "BGM", "BGM_Title_Remembrance_Loop.wav"), 3, 14.5, [(14.5, 0), (18.0, .55), (T_END - 2.5, .6), (T_END, 0)])
+# 2026-12-01 (사용자 지시 "티저영상중에 총소리 안들리게 · 긴장감이 넘치는 배경음"): 먼 포성 · 회상 음악을 빼고, 바람 + 직접 합성한
+# 긴장 배경음을 섞은 한 파일을 쓴다 (make_teaser_tension_audio.py 가 만든다 — 먼저 실행)
+sound(os.path.join(os.path.dirname(os.path.abspath(__file__)), "teaser_tension_audio.wav"), 1, 0.0, [(0, 1), (T_END, 1)])
 
 # ---------------------------------------------------------------- 출력
 r = sc.render
