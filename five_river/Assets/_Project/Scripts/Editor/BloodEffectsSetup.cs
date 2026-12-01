@@ -18,8 +18,12 @@ namespace FiveRivers.EditorTools
     {
         const string VfxPath = "Assets/_Project/Art/VFX/VFX_Blood_Spray.prefab";
         const string DecalFolder = "Assets/_Project/Art/Decals";
-        public static readonly Color Blood = new Color(0.30f, 0.015f, 0.012f), BloodDark = new Color(0.16f, 0.006f, 0.005f);
-        public const float SprayLifetime = 1.2f;
+        // 2026-12-01 저녁 (사용자 지시 "피튀는거 보이는거 총맞는순간에 우리팀하고 적군모두 보이게 해놔"): 검붉은 1~2.6 cm 방울 ·
+        // 10~22 cm 안개는 밤에 50 m 밖에서 보이지 않았다 → 갓 나온 피의 선홍(빛 받는 재질이라 어둠 · 조명탄 빛을 따른다),
+        // 방울 수 · 크기 늘림, 맞는 순간 퍼지는 붉은 안개(약 0.3 → 1 m, 0.5~0.9초). 먼 사람은 BattleDecals 가 거리만큼 키운다.
+        // 빛 안 받는 재질(아래 UnlitCopy)이라 이 색이 화면에 그대로 나온다: 밤에 혼자 빛나 보이지 않을 만큼만
+        public static readonly Color Blood = new Color(0.36f, 0.02f, 0.015f), BloodDark = new Color(0.20f, 0.008f, 0.006f);
+        public const float SprayLifetime = 1.6f;
 
         [MenuItem("FiveRivers/Setup/Blood Effects")]
         public static string Apply()
@@ -57,13 +61,19 @@ namespace FiveRivers.EditorTools
             var drop = AssetDatabase.LoadAssetAtPath<Material>(BattleVfxLook20261127.DebrisLitPath);
             var mist = AssetDatabase.LoadAssetAtPath<Material>(BattleVfxLook20261127.SmokeLitPath);
             if (drop == null || mist == null) throw new System.InvalidOperationException("빛 받는 파티클 재질이 없다 — FiveRivers/Setup 의 Battle VFX Look 을 먼저");
+            // 2026-12-01 저녁: 빛 받는 재질은 조명탄이 없는 어둠에서 피를 검은 연기로 만들었다(고지 10 m 사진). 같은 모양 · 섞기의
+            // 빛 안 받는 피 전용 재질로 바꿔 어둠에서도 붉은색이 남게 한다. 색은 시작색이 그대로 나오므로 아래 Blood 를 낮춰 둔다.
+            drop = UnlitCopy(drop, "Assets/_Project/Art/Materials/M_VFX_BloodDrop.mat");
+            // 흙 파편 그림(여러 조각)을 늘리면 빗살 무늬가 됐다(최만수 사진) → 가운데가 진하고 가장자리가 부드러운 둥근 방울 하나
+            drop.SetTexture("_BaseMap", DropTexture());
+            mist = UnlitCopy(mist, "Assets/_Project/Art/Materials/M_VFX_BloodMist.mat");
             var root = new GameObject("VFX_Blood_Spray");
             try
             {
                 // 나가는 쪽: 총알 방향으로 좁은 원뿔, 빠른 방울
-                Drops(root.transform, "Exit", drop, 30, 1.8f, 5.5f, 16f, 0.010f, 0.026f, 0.35f, 0.65f, Quaternion.identity);
+                Drops(root.transform, "Exit", drop, 48, 1.8f, 6f, 20f, 0.016f, 0.035f, 0.45f, 0.85f, Quaternion.identity);
                 // 들어간 쪽: 반대로 몇 방울
-                Drops(root.transform, "Entry", drop, 8, 0.8f, 1.8f, 35f, 0.008f, 0.016f, 0.25f, 0.4f, Quaternion.Euler(0f, 180f, 0f));
+                Drops(root.transform, "Entry", drop, 14, 0.8f, 2.2f, 38f, 0.014f, 0.028f, 0.3f, 0.5f, Quaternion.Euler(0f, 180f, 0f));
                 Mist(root.transform, mist);
                 Directory.CreateDirectory(Path.GetDirectoryName(VfxPath));
                 var prefab = PrefabUtility.SaveAsPrefabAsset(root, VfxPath);
@@ -71,6 +81,47 @@ namespace FiveRivers.EditorTools
                 return prefab;
             }
             finally { Object.DestroyImmediate(root); }
+        }
+
+        static Texture2D DropTexture()
+        {
+            const string path = "Assets/_Project/Art/VFX/Textures/T_VFX_BloodDrop.png";
+            const int n = 64;
+            var px = new Color[n * n];
+            for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
+            {
+                float u = (x + 0.5f) / n * 2f - 1f, v = (y + 0.5f) / n * 2f - 1f;
+                float r = Mathf.Sqrt(u * u + v * v);
+                float a = Mathf.Clamp01((1f - r) * 3f);
+                px[y * n + x] = new Color(1f, 1f, 1f, a * a * (3f - 2f * a));
+            }
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            tex.SetPixels(px); tex.Apply();
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            var imp = (TextureImporter)AssetImporter.GetAtPath(path);
+            if (imp != null && (!imp.alphaIsTransparency || imp.mipmapEnabled == false || imp.wrapMode != TextureWrapMode.Clamp))
+            {
+                imp.alphaIsTransparency = true; imp.mipmapEnabled = true; imp.wrapMode = TextureWrapMode.Clamp;
+                imp.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        static Material UnlitCopy(Material source, string path)
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (shader == null) throw new System.InvalidOperationException("Particles/Unlit 셰이더가 없다");
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null) { m = new Material(source); AssetDatabase.CreateAsset(m, path); }
+            else m.CopyPropertiesFromMaterial(source);
+            m.shader = shader;
+            m.shaderKeywords = source.shaderKeywords;
+            m.renderQueue = source.renderQueue;
+            EditorUtility.SetDirty(m);
+            return m;
         }
 
         static ParticleSystem System(Transform parent, string name, Quaternion turn)
@@ -105,7 +156,7 @@ namespace FiveRivers.EditorTools
             var drag = ps.limitVelocityOverLifetime; drag.enabled = true; drag.drag = 1.2f; drag.limit = 30f;
             var r = ps.GetComponent<ParticleSystemRenderer>();
             r.sharedMaterial = mat; r.normalDirection = 0f;
-            r.renderMode = ParticleSystemRenderMode.Stretch; r.velocityScale = 0.045f; r.lengthScale = 1.4f; r.cameraVelocityScale = 0f;
+            r.renderMode = ParticleSystemRenderMode.Stretch; r.velocityScale = 0.03f; r.lengthScale = 1.4f; r.cameraVelocityScale = 0f;   // 0.045 는 가까이서 칼날처럼 길었다(최만수 컷신)
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
         }
 
@@ -113,14 +164,14 @@ namespace FiveRivers.EditorTools
         {
             var ps = System(parent, "Mist", Quaternion.identity);
             var main = ps.main;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.25f, 0.45f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.5f, 1.4f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.10f, 0.22f);
-            main.startColor = new Color(Blood.r, Blood.g, Blood.b, 0.7f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 0.9f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 1.8f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.22f, 0.40f);
+            main.startColor = new Color(Blood.r, Blood.g, Blood.b, 0.85f);
             main.gravityModifier = 0.1f;
-            main.maxParticles = 10;
+            main.maxParticles = 14;
             var emission = ps.emission;
-            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 5, 7) });
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 8, 11) });
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Cone; shape.angle = 28f; shape.radius = 0.03f;
             var size = ps.sizeOverLifetime; size.enabled = true; size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 2.4f));

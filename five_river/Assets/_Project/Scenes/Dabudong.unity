@@ -104489,7 +104489,7 @@ MonoBehaviour:
     lifetime: 5
   - kind: 11
     prefab: {fileID: 7514785556459043949, guid: af10d13c2953ba948b1f8019b697779b, type: 3}
-    lifetime: 1.2
+    lifetime: 1.6
 --- !u!114 &1197750680
 MonoBehaviour:
   m_ObjectHideFlags: 0

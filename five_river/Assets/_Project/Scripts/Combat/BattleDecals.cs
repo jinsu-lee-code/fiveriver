@@ -53,8 +53,19 @@ namespace FiveRivers.Combat
         void OnWound(Vector3 point, Vector3 direction)
         {
             if (Time.frameCount == effects.LastClearFrame) return;
-            effects.Spawn(EffectKind.BloodSpray, point, Quaternion.LookRotation(direction));
+            var spray = effects.Spawn(EffectKind.BloodSpray, point, Quaternion.LookRotation(direction));
+            // 2026-12-01 저녁 (사용자 지시 "피튀는거 보이는거 총맞는순간에 우리팀하고 적군모두 보이게"): 적 · 아군은 대개 50~100 m 밖이라
+            // 같은 크기로는 화면에서 몇 픽셀이었다. 25 m 밖부터 거리에 비례해 키운다(최대 2.5배, 파티클은 계층 크기를 따른다).
+            if (spray != null)
+            {
+                if (viewer == null) viewer = Camera.main;
+                float distance = viewer != null ? Vector3.Distance(viewer.transform.position, point) : 0f;
+                spray.transform.localScale = Vector3.one * Mathf.Clamp(distance / BloodNearDistance, 1f, BloodFarScale);
+            }
         }
+
+        public static float BloodNearDistance = 25f, BloodFarScale = 2.5f;
+        Camera viewer;
 
         static readonly RaycastHit[] spatterHits = new RaycastHit[8];
         static bool IsBody(Collider c) => c.GetComponentInParent<IDamageable>() != null || c.GetComponentInParent<Animator>() != null
