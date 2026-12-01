@@ -30,12 +30,12 @@ MonoBehaviour:
   damage: 18
   expandedDamage: 50
   sightRange: 140
-  expandedMainAssault: 14
+  expandedMainAssault: 22
   expandedMainMaxActive: 9
-  expandedWestAssault: 9
+  expandedWestAssault: 19
   expandedWestMaxActive: 6
   expandedSpawnInterval: 1.5
-  expandedMainWaveCounts: 050000000500000005000000
+  expandedMainWaveCounts: 070000000700000008000000
   expandedMainWaveStarts:
   - 0
   - 20

@@ -32,6 +32,13 @@ namespace FiveRivers.Narrative
         // over a few steps, and slows down for the last stretch instead of stopping dead from a run.
         const float Accel = 5f, Brake = 8f, TurnRate = 260f, TurnFirst = 100f, TurnFreely = 45f, BrakeDistance = 1.6f, MinSpeed = 1.3f;
         const float StartGap = 0.55f, SettleRate = 200f, SettleFor = 1.5f, StepOffSpeed = 0.25f;
+        // 2026-12-01 (12-01 동작 검수 "서 있기로 멈출 때 잠깐 미끄러짐", 아군 · 박용팔): 멈출 때 몸은 MinSpeed(1.3 m/s)에서 한 프레임에
+        // 0 이 되고 재생 빠르기도 1 로 돌아가, 서 있기로 섞이는 StopFade 초 동안 남은 걸음 클립의 디딘 발이 뒤로 끌렸다(멈춘 몸 밑에서
+        // 숙여 달리기 디딘 발 2.3 m/s × 남은 비중). 이제 그 섞기 동안 몸을 남은 걸음 비중만큼 계속 밀어(StopGlide) 발이 땅에 머문다.
+        // BrakeMinAnimSpeed: 마지막 감속 구간(BrakeDistance)에서는 재생 빠르기를 MinAnimSpeed(0.75)보다 낮춰도 된다 — 숙여 달리기
+        // 디딘 발 2.3 · 리기파이 2.4 m/s(AdvanceClipSpeed × 0.918, AllyRifleTracks.advanceClipSpeed 2.62 × 0.918)에 0.75 를 곱하면
+        // 1.7 m/s 로, MinSpeed 1.3 까지 감속하는 동안 발이 몸보다 0.4 m/s 빨라 뒤로 끌렸다. 1.3 ÷ 2.4 = 0.54 이므로 0.5.
+        const float BrakeMinAnimSpeed = 0.5f, StopFade = 0.3f;
         // Path corners are moved this far off the NavMesh edge so a shoulder does not brush the sandbag end,
         // and are rounded from this far out.
         const float CornerClearance = 0.7f, CornerReach = 0.9f;
@@ -84,6 +91,10 @@ namespace FiveRivers.Narrative
             public float poseAt, lookScatter, pace = 1f;
             public HeadBow bow;
             public AllyClipPlayer kneelClips;
+            // 멈추는 동안(서 있기로 섞이는 동안) 몸을 남은 걸음만큼 민다 (2026-12-01, StopGlide)
+            public bool gliding;
+            public Vector3 glideDir, lastStep = Vector3.forward;
+            public float glideFoot, glideSince, stepFoot;   // stepFoot: 지금 걸음의 1배속 디딘 발 속도 × 몸 크기
         }
 
         // ---- the crest at dawn (2026-11-27, 검수 캡처 itch_20261126/raw/0430_Dawn_079.8 · 1050_Dawn_107.3 · dawn/after_1cut_07) ----
@@ -181,7 +192,7 @@ namespace FiveRivers.Narrative
                 foreach (var f in followers)
                 {
                     if (f.body == null) continue;
-                    Stop(f);
+                    Stop(f, true);
                     string who = f.body.name;
                     bool park = AlliedRifleFit.IsParkAvatar(f.animator);
                     f.lookScatter = StandSpacing.Unit(who, 1) * LookScatter * (park ? ParkScatter : 1f);
@@ -219,6 +230,7 @@ namespace FiveRivers.Narrative
             foreach (var f in followers)
             {
                 if (f.body == null) continue;
+                if (f.gliding) Glide(f);
                 if (holding)
                 {
                     if (f.walking)
@@ -229,7 +241,8 @@ namespace FiveRivers.Narrative
                     if (!f.poseGiven && Time.time >= f.poseAt) GiveDawnPose(f);
                     if (f.kneeling) continue;
                 }
-                if (!f.walking && Time.time < f.settleUntil && !f.combat.Engaged)
+                // 멈추며 미끄러지는 동안은 돌지 않는다 (디딘 발로 제자리 돌기 + 밀림이 겹치면 발이 비틀려 끌린다)
+                if (!f.walking && !f.gliding && Time.time < f.settleUntil && !f.combat.Engaged)
                     f.body.rotation = Quaternion.RotateTowards(f.body.rotation, f.settle, SettleRate * Time.deltaTime);
             }
         }
@@ -455,6 +468,7 @@ namespace FiveRivers.Narrative
 
         void Move(Follower f, Vector3 assaultForward)
         {
+            f.gliding = false; // 다시 걷는다: 멈추던 미끄러짐은 끝
             if (f.corner >= f.path.Count)
             {
                 Arrive(f, assaultForward);
@@ -505,7 +519,10 @@ namespace FiveRivers.Narrative
             want *= 1f - Mathf.InverseLerp(TurnFreely, TurnFirst, off);
             f.speed = Mathf.MoveTowards(f.speed, want, (want > f.speed ? Accel : Brake) * Time.deltaTime);
 
-            float move = f.speed * Time.deltaTime;
+            // 2026-12-01 (멈출 때 미끄러짐): 걸음 문턱(StepOffSpeed) 아래에서는 서 있기 자세인데 몸만 0.25 m/s 까지 밀려 발이 끌렸다 —
+            // 서 있는 동안은 제자리에서 돌기만 한다
+            bool stepping = f.speed > StepOffSpeed;
+            float move = stepping ? f.speed * Time.deltaTime : 0f;
             if (!detour && distance <= move)
             {
                 f.body.position = new Vector3(next.x, pos.y, next.z);
@@ -522,12 +539,18 @@ namespace FiveRivers.Narrative
             // the spot, the crouched advance for the first steps, the run once he is up to speed (a run clip at
             // walking pace spins its legs on the spot). Keep the wanted state even if something else
             // (AllyCombatant.StopFiring) cross-faded away.
-            bool stepping = f.speed > StepOffSpeed;
             f.runGait = f.speed > (f.runGait ? RunGaitBelow : RunGaitAbove);
             int state = !stepping ? IdleState : f.runGait ? RunState : f.hasAdvance && !f.shuffle ? AdvanceState : TiredWalkState;
             float clip = f.runGait ? f.runClip : f.hasAdvance && !f.shuffle ? f.advanceClip : TiredWalkClipSpeed;
             Play(f.animator, state, stepping ? 0.2f : 0.15f, true);
-            f.animator.speed = stepping ? Mathf.Clamp(f.speed / (clip * f.rigScale), MinAnimSpeed, MaxAnimSpeed) : 1f;
+            // 마지막 감속 구간에서는 재생 빠르기를 BrakeMinAnimSpeed 까지 낮춰 발이 몸 속도를 따라간다 (멈춤 미끄러짐, 2026-12-01)
+            float slowest = remaining < BrakeDistance ? BrakeMinAnimSpeed : MinAnimSpeed;
+            f.animator.speed = stepping ? Mathf.Clamp(f.speed / (clip * f.rigScale), slowest, MaxAnimSpeed) : 1f;
+            if (stepping)
+            {
+                f.stepFoot = clip * f.rigScale;
+                if (steer.sqrMagnitude > 0.0001f) f.lastStep = steer.normalized;
+            }
             // The controller's own Idle <-> Walk_Tired transitions listen to Speed: only the old walk may use it.
             f.animator.SetFloat(SpeedId, stepping && state == TiredWalkState ? f.speed : 0f);
             if (f.stride != null) f.stride.Active = stepping;
@@ -560,15 +583,17 @@ namespace FiveRivers.Narrative
         // He has reached his place: stop, then ease round to face up the slope, towards the objective.
         static void Arrive(Follower f, Vector3 assaultForward)
         {
-            Stop(f);
+            Stop(f, true);
             assaultForward.y = 0f;
             if (assaultForward.sqrMagnitude <= .01f) return;
             f.settle = Quaternion.LookRotation(assaultForward);
             f.settleUntil = Time.time + SettleFor;
         }
 
-        static void Stop(Follower f)
+        // glide: 걷다가 멈춘 것이면 서 있기로 섞이는 동안 몸을 남은 걸음만큼 민다(Glide). 제자리로 되돌리는 End 는 false.
+        static void Stop(Follower f, bool glide = false)
         {
+            bool wasStepping = f.walking && f.speed > StepOffSpeed;
             f.walking = false;
             f.running = false;
             f.shuffle = false;
@@ -577,14 +602,45 @@ namespace FiveRivers.Narrative
             f.path.Clear();
             f.corner = 0;
             if (f.stride != null) f.stride.Active = false;
+            f.gliding = false;
             if (f.animator != null && f.animator.isActiveAndEnabled)
             {
-                f.animator.speed = 1f;
+                f.gliding = glide && wasStepping && f.stepFoot > 0f;
+                if (f.gliding)
+                {
+                    // 재생 빠르기는 섞기가 끝날 때까지 그대로 (Glide 가 끝에 1 로 돌린다): 남은 걸음이 갑자기 빨라지지 않게
+                    f.glideDir = f.lastStep;
+                    f.glideFoot = f.stepFoot;
+                    f.glideSince = Time.time;
+                }
+                else f.animator.speed = 1f;
                 f.animator.SetFloat(SpeedId, 0f);
-                Play(f.animator, IdleState, 0.3f);
+                Play(f.animator, IdleState, StopFade);
             }
             if (f.combat != null) f.combat.Advancing = false;
         }
+
+        // 2026-12-01 (멈출 때 미끄러짐): 서 있기로 섞이는 동안, 화면에 남은 걸음 비중 × 그 걸음의 디딘 발 속도만큼 몸을 민다.
+        // 걸음이 다 빠지면(또는 다른 연출이 상태를 바꿔 걸음이 화면에 없으면) 멈추고 재생 빠르기를 1 로.
+        static void Glide(Follower f)
+        {
+            var a = f.animator;
+            if (a == null || !a.isActiveAndEnabled || !f.body.gameObject.activeInHierarchy) { f.gliding = false; return; }
+            bool inTransition = a.IsInTransition(0);
+            bool currentGait = IsGait(a.GetCurrentAnimatorStateInfo(0).shortNameHash);
+            bool nextGait = inTransition && IsGait(a.GetNextAnimatorStateInfo(0).shortNameHash);
+            float w = StopGlide.GaitWeight(currentGait, inTransition, nextGait, inTransition ? a.GetAnimatorTransitionInfo(0).normalizedTime : 0f);
+            if (w <= 0f || Time.time - f.glideSince > StopGlide.MostSeconds)
+            {
+                f.gliding = false;
+                if (!f.poseGiven) a.speed = 1f;   // 새벽 자세(GiveDawnPose)가 이미 자기 빠르기를 줬으면 그대로
+                return;
+            }
+            float v = StopGlide.BodySpeed(w, f.glideFoot, a.speed);
+            f.body.position = Ground(f.body.position + f.glideDir * (v * Time.deltaTime), f.body);
+        }
+
+        static bool IsGait(int state) => state == RunState || state == AdvanceState || state == TiredWalkState;
 
         static float Flat(Vector3 v) => new Vector2(v.x, v.z).magnitude;
 

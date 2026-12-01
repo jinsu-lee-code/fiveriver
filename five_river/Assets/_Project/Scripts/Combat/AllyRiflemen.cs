@@ -593,6 +593,8 @@ namespace FiveRivers.Combat
             DebugFallen++;
 #endif
             if (m.bow != null) { m.bow.Release(0.05f); m.bow = null; }
+            var wound = BloodHits.Chest(m.anim, m.go.transform);
+            BloodHits.Wound(wound, wound - from);   // 2026-12-01: 맞은 가슴에서 피가 튄다
             DropRifle(m);
             var clip = FallClip();
             if (clip == null) { m.go.SetActive(false); return; }

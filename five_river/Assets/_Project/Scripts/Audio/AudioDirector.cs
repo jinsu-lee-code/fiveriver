@@ -234,7 +234,7 @@ namespace FiveRivers.Audio
                 case EffectKind.TankHitExplosion: PlayAt("SFX_Rocket_HitSide", position); break;
                 case EffectKind.TankRicochet: PlayAt("SFX_Tank_Ricochet", position); break;
                 case EffectKind.TankMuzzle: PlayAt("SFX_Tank_Cannon", position); break;
-                case EffectKind.EnemyMuzzle: PlayAt("SFX_Enemy_RifleFire", position); break;
+                case EffectKind.EnemyMuzzle: PlayAt(EnemyDirector.SmgMuzzle ? "SFX_Enemy_SMG" : "SFX_Enemy_RifleFire", position); break;   // 2026-12-01 기관단총수는 연사
             }
         }
 

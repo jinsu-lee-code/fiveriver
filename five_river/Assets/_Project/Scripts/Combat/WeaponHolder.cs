@@ -52,6 +52,8 @@ namespace FiveRivers.Combat
         // the middle of the screen, where the shot goes. Set true to put the plate back.
         public static bool RearPlate = false;
         PeepSightOverlay peep;
+        BazookaScopeOverlay scope;
+        bool tubeHidden;
         Transform rearSight;
         Renderer[] rearApertures = Array.Empty<Renderer>();
 
@@ -67,6 +69,7 @@ namespace FiveRivers.Combat
             bazooka.ResetAmmo();
             ShowOnly(Current);
             peep = view.gameObject.AddComponent<PeepSightOverlay>();
+            scope = view.gameObject.AddComponent<BazookaScopeOverlay>();
             foreach (var t in m1.GetComponentsInChildren<Transform>(true))
                 if (t.name == "Sight_RearCentre") rearSight = t;
             rearApertures = Array.FindAll(m1.GetComponentsInChildren<Renderer>(true), r => r.name == "M1_SingleRearAperture");
@@ -86,6 +89,19 @@ namespace FiveRivers.Combat
             }
             peep.Show(ring, centre);
             foreach (var r in rearApertures) r.forceRenderingOff = !RearPlate || ring > 0.5f || CutsceneHidden;
+
+            // 2026-12-01 바주카 망원 조준경: 눈이 닿을 즈음(0.6~0.95) 둥근 시야가 나타나고, 그동안 발사관 모델은 숨긴다.
+            // 확대한 만큼 시점 감도도 줄인다(M1 조준과 같은 손맛).
+            float zb = Current == WeaponSlot.Bazooka && !Switching ? bazooka.AimBlend : 0f;
+            float eye = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.6f, 0.95f, zb));
+            scope.Show(CutsceneHidden ? 0f : eye);
+            bool hideTube = eye > 0.5f && !CutsceneHidden;
+            if (hideTube != tubeHidden && bazooka.Model != null)
+            {
+                tubeHidden = hideTube;
+                foreach (var r in bazooka.Model.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = hideTube;
+            }
+            player.LookZoomScale = Mathf.Lerp(1f, config.bazookaAimFov / Mathf.Max(1f, config.m1AimFov), zb);
         }
 
         // A staged sequence has hidden the first-person body (CutsceneRig.HidePlayer). Without this the line above

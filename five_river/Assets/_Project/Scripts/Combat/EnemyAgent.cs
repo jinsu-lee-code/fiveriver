@@ -466,6 +466,35 @@ namespace FiveRivers.Combat
             Destroy(gameObject);
         }
 
+        // 2026-12-01 기관단총수: 모신나강 메시는 손 · 개머리판 계산에만 남기고(화면에서 숨김) 같은 자리에 PPSh-41 을 겹친다.
+        // 두 총은 방아쇠(z 0.04)와 개머리판 끝(z -0.30)이 거의 같은 자리라 오른손 · 견착 · 조준 자세가 그대로 맞고, 왼손은 총열 덮개를 쥔다.
+        // 쓰러져 소총이 떨어질 때도 PPSh 는 그 자식이라 함께 떨어진다.
+        public bool Smg { get; private set; }
+        // 2026-12-01 밤 이동 감시병: 엄폐한 채 지켜보기만 한다 (스스로 쏘거나 전진하지 않음). 들켰을 때 SentryFire 로 일어나 쏘는 모습만.
+        public bool Sentry { get; set; }
+        public Vector3 MuzzlePosition => muzzle != null ? muzzle.position : transform.position + Vector3.up * 1.2f;
+        public void SentryFire()
+        {
+            if (!Alive) return;
+            FacePlayer();
+            Standing = true;
+            standUntil = Time.time + 1.2f;
+            if (animator != null) animator.SetTrigger(FireId);
+        }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        public string DebugState => state.ToString();   // 점검용: 전진 · 엄폐 · 후퇴
+#endif
+        public void ArmWithSmg(GameObject model)
+        {
+            if (Smg || rifle == null || model == null) return;
+            foreach (var r in rifle.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = true;
+            var smg = Instantiate(model, rifle);
+            smg.name = "SMG_PPSh41";
+            smg.transform.localPosition = Vector3.zero; smg.transform.localRotation = Quaternion.identity; smg.transform.localScale = Vector3.one;
+            foreach (var c in smg.GetComponentsInChildren<Collider>(true)) Destroy(c);
+            Smg = true;
+        }
+
         public void Init(EnemyDirector director, WaveConfig waveConfig, Transform cover)
         {
             owner = director;
@@ -511,7 +540,8 @@ namespace FiveRivers.Combat
             switch (state)
             {
                 case State.Advance:
-                    if (!agent.pathPending && agent.remainingDistance <= 0.6f) EnterCover();
+                    if (!agent.pathPending && agent.remainingDistance <= 0.6f) { advanceHaltUntil = 0f; EnterCover(); }
+                    else UpdateAdvanceFire();
                     break;
                 case State.Cover:
                     UpdateCover();
@@ -536,8 +566,18 @@ namespace FiveRivers.Combat
         void UpdateCover()
         {
             FacePlayer();
+            if (Sentry)
+            {
+                // 감시병: 어둠 속에선 낮춰 숨고, 조명탄이 밝으면 고개를 들어 이쪽을 살핀다(빛 속에 윤곽이 드러남).
+                // 쏘는 모습(SentryFire) 뒤에도 잠깐 일어서 있다.
+                Standing = owner.Illumination > 0.3f || Time.time < standUntil;
+                return;
+            }
             // under the barrage and in the breather after it nobody fires: he keeps down
             if (owner.HoldFire) { shotPending = false; nextShot = Mathf.Max(nextShot, Time.time + Random.Range(0.6f, 1.6f)); }
+            // 2026-12-01: 일어서 몸을 드러낸 플레이어에게는 오래 기다리지 않고 곧 일어나 쏜다 (드러내면 맞는다)
+            else if (!shotPending && owner.PlayerExposed && nextShot - Time.time > owner.ExposedMaxWait)
+                nextShot = Time.time + Random.Range(Mathf.Min(0.6f, owner.ExposedMaxWait), owner.ExposedMaxWait);
             if (!shotPending && Time.time >= nextShot)
             {
                 Standing = true; // 일어나서 쏜다 (엄폐물 위로 몸이 보인다)
@@ -567,6 +607,28 @@ namespace FiveRivers.Combat
             to.y = 0f;
             if (to.sqrMagnitude > 0.01f)
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(to), 240f * Time.deltaTime);
+        }
+
+        // 2026-12-01 전진하며 쏨: 실제 공격은 달리기만 하지 않고 멈춰 엄호 사격을 했다. 3~6초마다(플레이어가 서 있으면 더 자주),
+        // 90 m 안이면 잠깐 멈춰 한 발 쏘고 다시 달린다. 포격 중 사격 금지는 그대로 지킨다.
+        float nextAdvanceShot = -1f, advanceHaltUntil;
+        void UpdateAdvanceFire()
+        {
+            if (advanceHaltUntil > 0f)
+            {
+                if (Time.time < advanceHaltUntil) return;
+                advanceHaltUntil = 0f;
+                if (agent != null && agent.isOnNavMesh) agent.isStopped = false;
+                return;
+            }
+            if (nextAdvanceShot < 0f) nextAdvanceShot = Time.time + Random.Range(config.advanceFireMin, config.advanceFireMax) * 0.5f;
+            if (owner == null || owner.HoldFire || Time.time < nextAdvanceShot) return;
+            nextAdvanceShot = Time.time + Random.Range(config.advanceFireMin, config.advanceFireMax) * (owner.PlayerExposed ? 0.6f : 1f);
+            if (Vector3.Distance(transform.position, owner.PlayerEye) > config.advanceFireRange) return;
+            if (agent != null && agent.isOnNavMesh) agent.isStopped = true;
+            FacePlayer();
+            Shoot();
+            advanceHaltUntil = Time.time + config.advanceHaltSeconds;
         }
 
         void Shoot()
@@ -707,6 +769,12 @@ namespace FiveRivers.Combat
             hitRunning = moving.magnitude > RunningAbove;
             carry = hitRunning ? moving * CarryShare : Vector3.zero;
             if (ground == null) ground = Terrain.activeTerrain;
+            // 2026-12-01: 총에 맞아 쓰러지면 맞은 자리에서 피가 총알 방향으로 튄다 (폭발로 죽은 때는 폭발 효과가 대신)
+            if (!hitBlast)
+            {
+                var wound = hitPointKnown ? hitPoint : BloodHits.Chest(animator, transform);
+                BloodHits.Wound(wound, hitKnown ? wound - hitFrom : -transform.forward);
+            }
             state = State.Dead;
             deathTime = Time.time;
             agent.isStopped = true;

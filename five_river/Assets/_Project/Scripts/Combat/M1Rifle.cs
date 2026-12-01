@@ -135,6 +135,7 @@ namespace FiveRivers.Combat
                 target?.TakeDamage(config.m1Damage, view.transform.position);
                 if (hit.collider.GetComponentInParent<TutorialTarget>() != null)
                     M1SurfaceImpact.Wood(hit);
+                else if (target is EnemyAgent) { }   // 사람 몸: 흙먼지가 아니라 피 (EnemyAgent.Die → BloodHits, 2026-12-01)
                 else
                     effects.Spawn(EffectKind.ImpactDirt, hit.point, Quaternion.LookRotation(hit.normal));
                 HitSomething?.Invoke(hit.collider);

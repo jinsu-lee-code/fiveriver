@@ -56,6 +56,16 @@ namespace FiveRivers.Narrative
         bool saidAsk, saidHead;
         readonly List<Transform> walkers = new List<Transform>();
         readonly List<Animator> animators = new List<Animator>();
+        // 멈추며 서 있기로 섞이는 분대원: 민 방향과 시작 시각 (2026-12-01, StopGlide)
+        readonly Dictionary<Transform, (Vector3 dir, float since)> glides = new Dictionary<Transform, (Vector3 dir, float since)>();
+        // 2026-12-01 (화면 확인 03_opening_regular_stop, 0.04초 간격): 0.25(재생 1.3배라 실제 0.19초)면 뒤에 디딘 발이 0.12~0.16초 만에
+        // 0.3 m 앞으로 붙어 "착" 하고 순간 이동처럼 보였다 → 0.5(실제 약 0.38초): 뒷발을 끌어다 붙이는 한 동작으로 읽힌다
+        public static float StopFade = 0.5f;
+        // 맨 뒤 분대원: 플레이어 뒤 RearStop m 까지 오면 서고, RearStart m 넘게 벌어지면 다시 걷는다(그 사이에서는 하던 대로 — 서다 걷다 떨지 않게)
+        public static float RearStop = 1.5f, RearStart = 2.3f;
+        bool rearHolding = true;
+        // gap: 내 자리 − 플레이어 자리(길 방향, m; 뒤에 있으면 음수). 순수 계산 (ApproachRearTests)
+        public static bool RearHolds(float gap, bool wasHolding) => gap > -(wasHolding ? RearStart : RearStop);
         readonly Plane[] planes = new Plane[6];
 
         public void Configure(FlowDirector flow, LevelPoints levelPoints, GameObject recruitPrefab, Camera camera)
@@ -134,6 +144,7 @@ namespace FiveRivers.Narrative
         void SpawnRecruits()
         {
             ClearRecruits();
+            rearHolding = true;   // 맨 뒤 사람은 플레이어가 출발할 때까지 제자리(뒤 2.2 m)에서 기다린다
             if (prefab == null) return;
             var rotation = Quaternion.LookRotation(along);
             for (int i = 0; i < Recruits; i++)
@@ -158,6 +169,9 @@ namespace FiveRivers.Narrative
                     var feet = animator.GetComponent<AlliedTerrainFootPlacement>();
                     if (feet == null) feet = animator.gameObject.AddComponent<AlliedTerrainFootPlacement>();
                     feet.ConfigureWalker(w.transform);
+                    // 2026-12-01 (12-01 동작 검수: 서 있을 때 먼 쪽 손이 빈 주먹): 소총을 등에 멘 빈손은 서 있는 동안 반쯤 편 손으로
+                    // + 두 팔도 몸 옆으로 내린다(서 있기 클립은 소총을 든 자세라 두 손이 배 앞에 떠 있었다 — 화면 확인)
+                    RelaxedHands.On(animator, true);
                 }
                 animators.Add(animator);
             }
@@ -269,6 +283,9 @@ namespace FiveRivers.Narrative
                     destination = entry + rotation * new Vector3(side, 0f, -i * Spacing);
                     float myAlong = Vector3.Dot(Flat(w.position - start), along);
                     hold = myAlong - playerAlong > LeadMax + i * Spacing;
+                    // 2026-12-01 (화면 확인): 플레이어가 서 있으면 뒤따르던 분대원이 그를 지나쳐 서 있는 앞 분대원을 뚫고 걸었다 →
+                    // 맨 뒤 사람은 플레이어 뒤에서 기다린다(플레이어가 다시 걸으면 따라온다)
+                    if (i == Recruits - 1 && Recruits > 1) hold = rearHolding = RearHolds(myAlong - playerAlong, rearHolding);
                 }
                 else
                 {
@@ -286,6 +303,7 @@ namespace FiveRivers.Narrative
                 bool moving = !hold && (destination - w.position).sqrMagnitude > .02f;
                 if (moving)
                 {
+                    glides.Remove(w);
                     var next = Vector3.MoveTowards(w.position, destination, WalkSpeed * Time.deltaTime);
                     var heading = Flat(next - w.position);
                     Ground(ref next);
@@ -296,13 +314,38 @@ namespace FiveRivers.Narrative
                 var a = animators[i];
                 if (a != null)
                 {
-                    // 2026-12-01 (AA 검수: 멈추면 걸음 중간 자세로 굳어 "일시정지된 마네킹"): 재생은 멈추지 않고, 멈추면 서 있기로 0.25초,
+                    // 2026-12-01 (AA 검수: 멈추면 걸음 중간 자세로 굳어 "일시정지된 마네킹"): 재생은 멈추지 않고, 멈추면 서 있기로 StopFade 초,
                     // 다시 걸으면 걷기로 0.2초 섞어 넘긴다
                     a.SetFloat(SpeedId, moving ? WalkSpeed : 0f);
-                    a.speed = moving ? WalkSpeed / RegularWalkClipSpeed : 1f;
-                    bool walking = a.GetCurrentAnimatorStateInfo(0).IsName("Walk_Tired") || a.GetNextAnimatorStateInfo(0).IsName("Walk_Tired");
-                    if (!moving && walking && !a.IsInTransition(0)) a.CrossFadeInFixedTime("Idle_Stand", 0.25f);
-                    else if (moving && !walking && !a.IsInTransition(0)) a.CrossFadeInFixedTime("Walk_Tired", 0.2f);
+                    var current = a.GetCurrentAnimatorStateInfo(0);
+                    bool inTransition = a.IsInTransition(0);
+                    bool currentWalk = current.IsName("Walk_Tired"), nextWalk = inTransition && a.GetNextAnimatorStateInfo(0).IsName("Walk_Tired");
+                    bool walking = currentWalk || nextWalk;
+                    if (!moving && walking && !inTransition)
+                    {
+                        a.CrossFadeInFixedTime("Idle_Stand", StopFade);
+                        // 2026-12-01 (12-01 동작 검수 "서 있기로 멈출 때 잠깐 미끄러짐"): 몸은 1.3 m/s 에서 한 프레임에 서고 재생 빠르기는 1 로
+                        // 돌아가, 섞이는 동안 남은 걸음의 디딘 발이 뒤로 끌렸다 → 섞는 동안 남은 걸음만큼 몸을 민다(StopGlide, 약 0.1 m)
+                        var dir = Flat(w.forward);
+                        if (dir.sqrMagnitude > 1e-6f) glides[w] = (dir.normalized, Time.time);
+                    }
+                    else if (moving && !walking && !inTransition) a.CrossFadeInFixedTime("Walk_Tired", 0.2f);
+                    bool gliding = false;
+                    if (!moving && glides.TryGetValue(w, out var glide))
+                    {
+                        gliding = true;
+                        // 방금 섞기를 걸었다면 애니메이터는 아직 걷기 그대로(비중 1): 그 프레임은 걷던 속도로 민다
+                        float weight = StopGlide.GaitWeight(currentWalk, inTransition, nextWalk, inTransition ? a.GetAnimatorTransitionInfo(0).normalizedTime : 0f);
+                        if (weight <= 0f || Time.time - glide.since > StopGlide.MostSeconds) { glides.Remove(w); gliding = false; }
+                        else
+                        {
+                            var next = w.position + glide.dir * (StopGlide.BodySpeed(weight, RegularWalkClipSpeed, a.speed) * Time.deltaTime);
+                            Ground(ref next);
+                            w.position = next;
+                        }
+                    }
+                    // 재생 빠르기는 서 있기로 다 섞일 때까지 걷던 그대로 (남은 걸음이 갑자기 빨라지지 않게)
+                    a.speed = moving || gliding ? WalkSpeed / RegularWalkClipSpeed : 1f;
                 }
             }
         }
@@ -340,6 +383,7 @@ namespace FiveRivers.Narrative
             foreach (var w in walkers) if (w != null) Destroy(w.gameObject);
             walkers.Clear();
             animators.Clear();
+            glides.Clear();
         }
 
         void Ground(ref Vector3 position)

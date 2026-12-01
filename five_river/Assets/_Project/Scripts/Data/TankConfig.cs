@@ -49,6 +49,15 @@ namespace FiveRivers.Data
         [Tooltip("포탑 좌우 · 주포 위아래로 조정되는 각도 (도). 쏘기 전에 0으로 돌아온다")] public float warnNudgeYaw = 1.2f;
         public float warnNudgePitch = 0.6f;
 
+        [Header("참호로 밀고 들어옴 (2026-12-01, 사용자 지시 \"전차 넘어오면 참호안 다 깔린다인데 전차가 안음직이는 것도 고쳐\", \"행동을 안하면 죽는다는 걸 몸으로\")")]
+        [Tooltip("정지 자리에 선 뒤 멈추지 않고 참호로 밀고 들어온다. 시도 상한 직전 참호에 닿으면 코앞에서 쏘아 플레이어가 쓰러진다")] public bool creepToTrench = true;
+        // 같은 날 다시 (사용자 지시 "전차가 길을 따라 오는게 아니라 길을 만들어서 뚫고 들어오는거 고쳐놓고"): 들판을 가로지르지 않고
+        // 내려오던 전차 길(출발점 → 정지 자리)을 그대로 따라 참호 동쪽 옆을 지나 진지 뒤까지 내려온다.
+        [Tooltip("정지 자리에서 옆면을 보이며 서서 쏘는 시간 s (그 뒤 길로 돌아선다)")] public float creepDelay = 12f;
+        [Tooltip("제자리에서 길 방향으로 차체를 돌리는 시간 s")] public float creepPivotSeconds = 5f;
+        [Tooltip("길을 따라 내려가 멈추는 곳의 z (참호 z 0 보다 뒤 = 진지 안으로 넘어온 자리)")] public float creepRoadEndZ = -10f;
+        [Tooltip("시도 상한보다 이만큼 먼저 끝자리에 닿는다 s")] public float creepArriveEarly = 1f;
+
         [Header("등장 연출 (2026-11-10 시험 제작, 일반판에서만)")]
         [Tooltip("0 = 없음(기존 그대로), 1 = Fable판(코드로 만든 연출), 2 = Blender판(Blender에서 만들어 구운 연출), 3 = 합본(두 판의 좋은 컷 + 카메라 흔들림, 2026-11-12)")]
         public int entranceTake;

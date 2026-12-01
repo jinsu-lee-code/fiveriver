@@ -220,7 +220,9 @@ namespace FiveRivers.Combat
                         if (rightContact > 0f)
                             rightLimit = Mathf.Lerp(Mathf.Max(Clearance, rightBefore), Clearance, rightContact);
                     }
-                    float dropLimit = walking ? (hillWalker ? HillWalkPelvisDrop : .04f) : MaximumPelvisDrop;
+                    // 2026-12-01 (화면 확인 04b_opening_regular_stand_feet): 오프닝 분대원(isWalker)이 멈춰 서면 서 있기 클립의 발이 땅에서 9 cm 떠는데
+                    // 서 있을 때 골반은 3 cm 까지만 내렸다(걷는 동안은 11.5 cm) → 군화가 땅 위에 떠 있었다. 그에게는 서 있을 때도 걷기와 같은 한도.
+                    float dropLimit = walking ? (hillWalker ? HillWalkPelvisDrop : .04f) : isWalker ? HillWalkPelvisDrop : MaximumPelvisDrop;
                     wantedDrop = Mathf.Max(SupportDrop(left, leftBefore, leftLimit, dropLimit),
                         SupportDrop(right, rightBefore, rightLimit, dropLimit));
                     if (hillWalker && walking)
@@ -232,6 +234,8 @@ namespace FiveRivers.Combat
                     float liftRoom = Mathf.Max(0f, MaximumCorrection - Mathf.Max(0f, Clearance - Mathf.Min(leftBefore, rightBefore)));
                     wantedDrop = Mathf.Min(wantedDrop, liftRoom);
                 }
+                // 걷다 서는 섞기 동안 내린 몸을 그대로 둔다(0 으로 올렸다 다시 내리며 출렁이지 않게) — 오프닝 분대원만
+                if (isWalker && transition && StandStill(next)) wantedDrop = standingDrop;
                 float dropSpeed = walking ? .75f : .15f;
                 if (hillWalker && (walking || standingDrop > MaximumPelvisDrop))
                     dropSpeed = PreparingHillLanding && rootGap > .025f ? 1f : 2.4f;

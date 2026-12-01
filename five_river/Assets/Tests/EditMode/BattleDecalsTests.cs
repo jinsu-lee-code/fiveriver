@@ -18,7 +18,8 @@ namespace FiveRivers.Tests
             Assert.That(c.bulletMost, Is.InRange(1, 300));
             Assert.That(c.scorchMost, Is.InRange(1, 40));
             Assert.That(c.bloodMost, Is.InRange(1, 80));
-            Assert.That(c.bloodOpacity, Is.LessThanOrEqualTo(0.6f), "a stain soaked into dark earth, not a bright splash");
+            // 2026-12-01 사용자 지시 "피튀기는 19금": 고인 피 웅덩이 .8 (BALANCE 핏자국 웅덩이) — 그래도 완전 불투명한 판은 아니다
+            Assert.That(c.bloodOpacity, Is.InRange(0.5f, 0.9f), "a dark pool soaked into the earth, not a flat painted sheet");
             Assert.That(c.bloodSize.y, Is.LessThanOrEqualTo(1.5f));
             Assert.That(c.depth, Is.InRange(0.05f, 0.5f), "shallow, so a passing man is not printed");
         }

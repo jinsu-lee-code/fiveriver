@@ -7,5 +7,7 @@ namespace FiveRivers.Data
         [UnityEngine.Header("로켓포반 (탄약수) — 문구는 기획 확인 필요")]
         public Line loaderCall = new Line { speaker = "탄약수", text = "사수, 이쪽입니다!", duration = 2.5f };
         public Line loaderReady = new Line { speaker = "탄약수", text = "장전 끝!", duration = 1.5f };
+        // 2026-12-01 (사람처럼 완주: 장전 동안 숙여 엄폐하면 장전이 멈춘 채 아무 알림이 없어 전차를 끝내 못 잡았다)
+        public Line loaderStand = new Line { speaker = "탄약수", text = "사수, 일어서십시오! 넣어야 합니다!", duration = 2.2f };
     }
 }

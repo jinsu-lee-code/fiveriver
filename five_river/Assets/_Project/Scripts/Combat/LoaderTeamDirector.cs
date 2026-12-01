@@ -407,7 +407,15 @@ namespace FiveRivers.Combat
         void OnPauseChanged(bool paused)
         {
             if (clips != null && storyOn) clips.SetClipSpeed(paused ? 0f : team.ActionSpeed);
+            // 2026-12-01: 사수가 숙여서 장전이 멈췄다 — 탄약수가 일어서라고 외친다(멈춘 까닭을 알 수 있게, 6초에 한 번까지)
+            if (paused && player.Crouched && Time.time >= nextStandCall && subtitles != null && text != null)
+            {
+                nextStandCall = Time.time + StandCallEvery;
+                subtitles.Say(text.loaderStand);
+            }
         }
+        public static float StandCallEvery = 6f;
+        float nextStandCall;
 
         void OnInserted()
         {
@@ -649,8 +657,10 @@ namespace FiveRivers.Combat
 
             float scale = (fit != null ? fit.scale : 1f) * model.lossyScale.y;
             bool carried = false;
+            loadTime = -1f;
             if (clips.TryGetClipTime(out var name, out float time))
             {
+                if (name == ClipLoad) loadTime = time;
                 var clip = propTracks.Find(name);
                 if (clip != null)
                 {
@@ -659,12 +669,14 @@ namespace FiveRivers.Combat
                     carried = has && f.state != LoaderPropTracks.PropState.Hidden;
                     if (carried)
                     {
-                        var holder = propHolders[0];
-                        holder.SetPositionAndRotation(ToWorld(f.position), model.rotation * f.rotation);
-                        holder.localScale = Vector3.one * scale;
+                        // 놓는 것은 LateUpdate(애니메이션 · 팔 맞춤 뒤 손 자리)에서
+                        pendingCarry = true; pendingFrame = f; pendingLength = propTracks.rocketLength * scale;
+                        pendingShown = propHolders[0].gameObject.activeSelf;
+                        propHolders[0].localScale = Vector3.one * scale;
                     }
                 }
             }
+            if (!carried) gripHand = null;
             propHolders[0].gameObject.SetActive(carried);
 
             // 세워 둔 예비 로켓: 들고 있는 한 발을 뺀 나머지 (0번 자리는 집는 동작 중에는 비운다)
@@ -679,6 +691,194 @@ namespace FiveRivers.Combat
                 holder.SetPositionAndRotation(ToWorld(propTracks.pile[i].position), model.rotation * propTracks.pile[i].rotation);
                 holder.localScale = Vector3.one * scale;
             }
+        }
+
+        // ---- 2026-12-01 (AA 검수 반려 "탄약수 장전: 로켓이 손에서 사라짐") ----
+        // 1배속 측정: 로켓은 탄약수 몸 기준으로 Blender 에서 구운 궤적에 놓였는데, 게임의 손(몸 맞춤 · IK 뒤)과 최대 28 cm 어긋나
+        // 허공에 떠 있었고, 넣을 때는 구운 발사관 자리(실제 발사관 = 플레이어 어깨에서 0.5 m 떨어짐)로 들어가 실제 발사관 밖에서 사라졌다.
+        // 이제: 손에 든 동안은 로켓 축이 손바닥을 지나게 손 뼈에 붙이고(잡는 순간의 각도 · 잡은 자리를 기억), 더미에서 집을 때는 손이
+        // 닿을 때까지 로켓이 더미에 남고, 손 → 손 · 손 → 발사관이 바뀔 때는 GripBlend 초에 이어 붙이며, 넣을 때는 실제 발사관의 뒤 입구에서
+        // 총구 쪽 축을 따라 insert 만큼 밀어 넣는다.
+        public const float GripBlend = 0.15f, GrabReach = 0.06f;
+        Transform gripHand;
+        Quaternion gripTurn;
+        float gripAlong, blendAt = -1f, lastHandGap = float.MaxValue;
+        bool grabPending;
+        Vector3 blendFromPos, heldPos;
+        Quaternion blendFromRot, heldRot;
+        LoaderPropTracks.PropState lastState = LoaderPropTracks.PropState.Hidden;
+        BazookaPresentation tubeView;
+
+        Transform HandFor(LoaderPropTracks.Frame f)
+        {
+            if (animator == null || !animator.isHuman) return null;
+            bool left = f.state == LoaderPropTracks.PropState.HandL || (f.state == LoaderPropTracks.PropState.Hands && f.gripLeft > f.gripRight);
+            return animator.GetBoneTransform(left ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand);
+        }
+
+        // 손바닥 가운데: 손목 뼈와 가운뎃손가락 첫마디의 가운데
+        Vector3 Palm(Transform hand)
+        {
+            var middle = animator.GetBoneTransform(hand == animator.GetBoneTransform(HumanBodyBones.LeftHand) ? HumanBodyBones.LeftMiddleProximal : HumanBodyBones.RightMiddleProximal);
+            return middle != null ? (hand.position + middle.position) * 0.5f : hand.position;
+        }
+
+        // 로켓 축(원점 = 꼬리 끝, +Z = 탄두) 위에서 point 에 가장 가까운 자리의 거리 (꼬리에서, 몸통 안쪽으로 묶음) — 순수 계산 (테스트)
+        public static float AlongAxis(Vector3 tail, Vector3 forward, Vector3 point, float length) =>
+            Mathf.Clamp(Vector3.Dot(point - tail, forward), length * 0.15f, length * 0.85f);
+
+        void PlaceCarried(Transform holder, LoaderPropTracks.Frame f, Vector3 trackPos, Quaternion trackRot, float length, bool wasShown)
+        {
+            Vector3 pos = trackPos; Quaternion rot = trackRot;
+            var state = f.state;
+            bool handState = state == LoaderPropTracks.PropState.Hands || state == LoaderPropTracks.PropState.HandL || state == LoaderPropTracks.PropState.HandR;
+            if (!wasShown)
+            {
+                gripHand = null; grabPending = state != LoaderPropTracks.PropState.Tube; heldPos = trackPos; heldRot = trackRot; lastHandGap = float.MaxValue; blendAt = -1f;
+                // 더미에서 집는 동작이면 로켓은 더미 0번 자리에서 시작한다
+                bool fromPile = team != null && (team.Action == LoaderAction.Reach || team.Action == LoaderAction.KneelIn);
+                if (fromPile && propTracks.pile != null && propTracks.pile.Length > 0) { heldPos = ToWorld(propTracks.pile[0].position); heldRot = model.rotation * propTracks.pile[0].rotation; }
+            }
+            if (handState)
+            {
+                var hand = HandFor(f);
+                if (hand != null)
+                {
+                    var palm = Palm(hand);
+                    if (grabPending)
+                    {
+                        // 더미(또는 처음 보인 자리)의 로켓에 손이 닿을 때까지 그대로 둔다: 닿거나 더 가까워지지 않으면 잡는다
+                        float gap = Vector3.Distance(palm, heldPos + heldRot * Vector3.forward * AlongAxis(heldPos, heldRot * Vector3.forward, palm, length));
+                        if (gap <= GrabReach * (length / 0.6f) || gap > lastHandGap + 0.002f) { grabPending = false; StartBlend(heldPos, heldRot); }
+                        lastHandGap = gap;
+                    }
+                    if (grabPending) { pos = heldPos; rot = heldRot; }
+                    else
+                    {
+                        if (gripHand != hand)
+                        {
+                            // 새로 잡은 손: 지금 로켓 방향을 그 손 기준으로 기억하고, 손바닥이 로켓 축 위에 오게 잡은 자리를 정한다
+                            var nowRot = wasShown ? holder.rotation : trackRot; var nowPos = wasShown ? holder.position : trackPos;
+                            if (gripHand != null) StartBlend(nowPos, nowRot);
+                            gripHand = hand;
+                            gripTurn = Quaternion.Inverse(hand.rotation) * nowRot;
+                            gripAlong = AlongAxis(nowPos, nowRot * Vector3.forward, palm, length);
+                        }
+                        rot = hand.rotation * gripTurn;
+                        pos = palm - rot * Vector3.forward * gripAlong;
+                    }
+                }
+            }
+            else if (state == LoaderPropTracks.PropState.Tube)
+            {
+                if (TubeRear(out var mouth, out var axis))
+                {
+                    rot = Quaternion.LookRotation(axis, trackRot * Vector3.up);
+                    pos = mouth - axis * (length * (1f - Mathf.Clamp01(f.insert)));
+                }
+                if (lastState != LoaderPropTracks.PropState.Tube && wasShown) StartBlend(holder.position, holder.rotation);
+                gripHand = null;
+            }
+            else gripHand = null;
+            lastState = state;
+            // 바뀌는 순간은 GripBlend 초에 걸쳐 이어 붙인다 (한 프레임에 튀지 않게)
+            if (blendAt >= 0f)
+            {
+                float u = Mathf.Clamp01((Time.time - blendAt) / GripBlend);
+                float e = u * u * (3f - 2f * u);
+                pos = Vector3.Lerp(blendFromPos, pos, e); rot = Quaternion.Slerp(blendFromRot, rot, e);
+                if (u >= 1f) blendAt = -1f;
+            }
+            holder.SetPositionAndRotation(pos, rot);
+            if (!handState || grabPending) { heldPos = pos; heldRot = rot; }
+        }
+
+        void StartBlend(Vector3 fromPos, Quaternion fromRot) { blendAt = Time.time; blendFromPos = fromPos; blendFromRot = fromRot; }
+
+        // 보이는 발사관의 뒤 입구(관 단면 가운데)와 총구 쪽 축: 발사관 모델에서 가장 긴 메시(관)의 중심선 · 총구에서 먼 끝.
+        // 2026-12-01 재검수: BazookaPresentation 의 rearMouth 표식은 1인칭 재장전 틀 안에 있어 보이는 관의 뒤 입구에서 10~15 cm 아래 ·
+        // 옆이었다 — 로켓이 관 옆면으로 들어가 보였다.
+        MeshFilter tubeMesh;
+        bool TubeRear(out Vector3 mouth, out Vector3 axis)
+        {
+            mouth = axis = Vector3.zero;
+            if (bazooka == null || bazooka.Model == null) return false;
+            if (tubeMesh == null || !tubeMesh.transform.IsChildOf(bazooka.Model))
+            {
+                float best = 0f; tubeMesh = null;
+                foreach (var mf in bazooka.Model.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    if (mf.sharedMesh == null) continue;
+                    var e = Vector3.Scale(mf.sharedMesh.bounds.size, mf.transform.lossyScale);
+                    float longest = Mathf.Max(Mathf.Abs(e.x), Mathf.Abs(e.y), Mathf.Abs(e.z));
+                    if (longest > best) { best = longest; tubeMesh = mf; }
+                }
+                if (tubeMesh == null) return false;
+            }
+            var b = tubeMesh.sharedMesh.bounds;
+            var size = b.size;
+            var local = size.x >= size.y && size.x >= size.z ? Vector3.right * b.extents.x : size.y >= size.z ? Vector3.up * b.extents.y : Vector3.forward * b.extents.z;
+            var t = tubeMesh.transform;
+            Vector3 endA = t.TransformPoint(b.center + local), endB = t.TransformPoint(b.center - local);
+            if (tubeView == null) tubeView = FindFirstObjectByType<BazookaPresentation>();
+            var muzzle = tubeView != null && tubeView.Muzzle != null ? tubeView.Muzzle.position : bazooka.Model.position + bazooka.Model.forward;
+            bool aRear = (endA - muzzle).sqrMagnitude > (endB - muzzle).sqrMagnitude;
+            mouth = aRear ? endA : endB;
+            axis = ((aRear ? endB : endA) - mouth).normalized;
+            return true;
+        }
+
+        bool pendingCarry, pendingShown;
+        LoaderPropTracks.Frame pendingFrame;
+        float pendingLength, loadTime = -1f;
+
+        // 장전 동작(A_ROK_Loader_Load) 동안 두 손을 (실제 발사관 뒤 입구 − 동작이 생각한 입구)만큼 옮기는 비중: 로켓을 들어 올리는 0.25초부터
+        // 0.7초까지 들어가고, 어깨 두드림이 끝난 1.95초부터 2.2초까지 빠진다 (순수 계산, 테스트)
+        public static float ReachShare(float clipTime) =>
+            clipTime < 0f ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.25f, 0.7f, clipTime)) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.95f, 2.2f, clipTime)));
+
+        void LateUpdate()
+        {
+            ReachRealTube();
+            loadTime = -1f;   // 다음 Update 의 UpdateProps 가 다시 정한다
+            if (!pendingCarry || propHolders == null) { pendingCarry = false; return; }
+            pendingCarry = false;
+            var f = pendingFrame;
+            PlaceCarried(propHolders[0], f, ToWorld(f.position), model.rotation * f.rotation, pendingLength, pendingShown);
+        }
+
+        // 탄약수는 동작이 생각한 사수 자리에 무릎 꿇지만 실제 사수(플레이어)는 몇십 cm 다른 데 서 있다: 손이 실제 발사관을 찾아가게 한다
+        void ReachRealTube()
+        {
+            float w = ReachShare(loadTime);
+            if (w <= 0f || animator == null || !animator.isHuman) return;
+            if (!TubeRear(out var mouth, out _)) return;
+            var delta = (mouth - ToWorld(propTracks.rearMouth)) * w;
+            if (delta.sqrMagnitude < 1e-6f) return;
+            var side = model.right;
+            ReachArm(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, delta, -side);
+            ReachArm(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, delta, side);
+        }
+
+        void ReachArm(HumanBodyBones upperBone, HumanBodyBones foreBone, HumanBodyBones handBone, Vector3 delta, Vector3 outward)
+        {
+            Transform upper = animator.GetBoneTransform(upperBone), fore = animator.GetBoneTransform(foreBone), hand = animator.GetBoneTransform(handBone);
+            if (upper == null || fore == null || hand == null) return;
+            var keep = hand.rotation;
+            var target = hand.position + delta;
+            float a = Vector3.Distance(upper.position, fore.position), b = Vector3.Distance(fore.position, hand.position);
+            var to = target - upper.position;
+            float d = Mathf.Clamp(to.magnitude, Mathf.Abs(a - b) + 0.001f, a + b - 0.001f);
+            var axis = to.normalized;
+            // 팔꿈치는 동작에서 굽던 쪽 그대로 (없으면 아래 · 바깥)
+            var hint = Vector3.ProjectOnPlane(fore.position - upper.position, axis);
+            if (hint.sqrMagnitude < 1e-6f) hint = Vector3.ProjectOnPlane(-Vector3.up + outward * 0.5f, axis);
+            hint.Normalize();
+            float along = (a * a - b * b + d * d) / (2f * d), height = Mathf.Sqrt(Mathf.Max(0f, a * a - along * along));
+            var elbow = upper.position + axis * along + hint * height;
+            upper.rotation = Quaternion.FromToRotation(fore.position - upper.position, elbow - upper.position) * upper.rotation;
+            fore.rotation = Quaternion.FromToRotation(hand.position - fore.position, upper.position + axis * d - fore.position) * fore.rotation;
+            hand.rotation = keep;
         }
 
         // ------------------------------------------------------------------------------------------------------------

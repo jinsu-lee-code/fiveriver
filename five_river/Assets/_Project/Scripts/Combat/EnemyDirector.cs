@@ -17,6 +17,14 @@ namespace FiveRivers.Combat
     {
         [SerializeField] FlowDirector director;
         [SerializeField] WaveConfig config;
+        [SerializeField] GameObject smgModel;   // SM_WP_PPSh41 (2026-12-01)
+        int spawnedCount;
+        // 지금 나는 적 총구 섬광이 기관단총수의 것인가 — AudioDirector 가 같은 호출 안에서 읽어 연사 소리를 고른다
+        public static bool SmgMuzzle { get; private set; }
+        public void ConfigureSmg(GameObject model) => smgModel = model;
+        // 2026-12-01: 플레이어가 일어서 몸을 드러냈다 (엄폐한 적이 곧 일어나 쏜다 — EnemyAgent.UpdateCover)
+        public bool PlayerExposed => player != null && !player.Crouched;
+        public float ExposedMaxWait => config.exposedMaxWait;
         [SerializeField] LevelPoints points;
         [SerializeField] EnemyAgent enemyPrefab;
         [SerializeField] PlayerController player;
@@ -57,7 +65,7 @@ namespace FiveRivers.Combat
         public IReadOnlyList<EnemyAgent> Fallen => fallen;
         public int AimingAtPlayer => aim.Count;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        public static int DebugShotsAtPlayer, DebugClearShots;
+        public static int DebugShotsAtPlayer, DebugClearShots, DebugEnemyShots;
 #endif
         public EnemyDensity.Rule Density => rule;
 
@@ -348,6 +356,8 @@ namespace FiveRivers.Combat
             var e = Instantiate(enemyPrefab, position, rotation, transform);
             e.Gone += OnGone;
             e.Init(this, config, cover);
+            // 2026-12-01: 나오는 적 smgEvery 명마다 한 명은 PPSh-41 기관단총수 (모델은 메뉴 FiveRivers/Setup/Enemy PPSh 20261201 이 잇는다)
+            if (smgModel != null && config.smgEvery > 0 && spawnedCount++ % config.smgEvery == 1) e.ArmWithSmg(smgModel);
             usedCovers.Add(cover);
             alive.Add(e);
             EnemySpawned?.Invoke(position);
@@ -355,6 +365,38 @@ namespace FiveRivers.Combat
         }
 
         // 2026-11-30 (침투 재시도): 살아 있는 적 하나를 장부까지 함께 치운다(직접 Destroy 하면 alive 에 끊긴 참조가 남는다)
+        // 2026-12-01 (사용자 지시 "탄가지러 나갈때도 적이 없어서 … 숙이고 조명탄에서 멈출이유가 없어"): 밤 이동 동안 청음초 너머
+        // 적 엄폐 지점(z minZ~maxZ) 가운데 near 쪽에 가까운 곳에 감시병을 세운다. 감시병은 엄폐한 채 지켜보기만 하고(스스로 쏘거나
+        // 전진하지 않음), 들켰을 때 NightRunDirector 가 그 자리에서 연사를 낸다.
+        public System.Collections.Generic.List<EnemyAgent> SpawnSentries(Vector3 near, int count, float minZ, float maxZ)
+        {
+            var list = new System.Collections.Generic.List<EnemyAgent>();
+            var spots = points.assaultCovers.Concat(points.scoutCovers)
+                .Where(c => c != null && c.position.z >= minZ && c.position.z <= maxZ)
+                .OrderBy(c => Mathf.Abs(c.position.x - near.x) + Mathf.Abs(c.position.z - (minZ + maxZ) * 0.5f) * 0.3f)
+                .Take(count);
+            foreach (var c in spots)
+            {
+                var face = Quaternion.LookRotation(new Vector3(near.x - c.position.x, 0f, near.z - c.position.z));
+                var e = SpawnAt(c, c.position, face);
+                e.Sentry = true;
+                list.Add(e);
+            }
+            return list;
+        }
+
+        public float Illumination => flares != null ? flares.Illumination : 0f;
+
+        // 감시병의 총구 섬광 한 번 (기관단총 연사 소리와 함께) — 판정 · 피해는 없다
+        public void SentryFlash(EnemyAgent e)
+        {
+            if (e == null || !e.Alive) return;
+            e.SentryFire();
+            SmgMuzzle = true;
+            effects.Spawn(EffectKind.EnemyMuzzle, e.MuzzlePosition, Quaternion.identity);
+            SmgMuzzle = false;
+        }
+
         public void Despawn(EnemyAgent e)
         {
             if (e == null) return;
@@ -480,7 +522,12 @@ namespace FiveRivers.Combat
         public void EnemyShot(EnemyAgent e, Vector3 muzzle)
         {
             if (HoldFire) return;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            DebugEnemyShots++;
+#endif
+            SmgMuzzle = e != null && e.Smg;
             effects.Spawn(EffectKind.EnemyMuzzle, muzzle, Quaternion.identity);
+            SmgMuzzle = false;
             EnemyFired?.Invoke(muzzle);
             if (aim.Max != EnemyDensity.Unlimited && (!MayAimAtPlayer(e) || !aim.TryTake(e)))
             {
@@ -497,6 +544,8 @@ namespace FiveRivers.Combat
                          || hit.collider.GetComponentInParent<PlayerHealth>() != null;
             float accuracy = Mathf.Lerp(config.accuracyDark, config.accuracyLit, flares.Illumination) * director.EnemyAccuracyScale;
             if (player.Crouched) accuracy *= config.crouchedFactor;
+            else accuracy = Mathf.Min(0.9f, accuracy * config.exposedAccuracyScale);   // 2026-12-01: 일어선 사람은 맞히기 쉽다
+            if (e != null && e.Advancing) accuracy *= config.advanceAccuracyScale;      // 달리다 멈춰 쏜 한 발
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (clear) DebugClearShots++;

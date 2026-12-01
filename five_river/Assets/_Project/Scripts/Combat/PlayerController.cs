@@ -42,6 +42,8 @@ namespace FiveRivers.Combat
         // 크게 맞은 뒤의 손 떨림 (2026-11-24, WoundAftermathDirector): 시선에 더하는 좌우(x) · 위아래(y) 도. 실제 탄도에도 실린다.
         public Vector2 AimTremor { get; set; }
         public Vector2 MoveInput { get; private set; }
+        // 2026-12-01: 확대 조준(바주카 망원 조준경) 동안 시점 감도를 확대 비율만큼 줄인다 (WeaponHolder 가 매 프레임 정한다)
+        public float LookZoomScale { get; set; } = 1f;
 
         // 튜토리얼 행동 판정용 누적 값 (회차 시작 · 복구 때 0)
         public float LookedDegrees { get; private set; }
@@ -73,7 +75,7 @@ namespace FiveRivers.Combat
 
             if (gate.CanLook)
             {
-                var d = Controls.Look.ReadValue<Vector2>() * config.lookSensitivity * (Aiming ? config.aimLookScale : 1f);
+                var d = Controls.Look.ReadValue<Vector2>() * config.lookSensitivity * (Aiming ? config.aimLookScale : 1f) * LookZoomScale;
                 transform.Rotate(0f, d.x, 0f);
                 pitch = Mathf.Clamp(pitch - d.y, -config.pitchLimit, config.pitchLimit);
                 LookedDegrees += d.magnitude;

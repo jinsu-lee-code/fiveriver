@@ -458,6 +458,9 @@ namespace FiveRivers.Narrative
                 mansu.gameObject.SetActive(false);
                 return;
             }
+            // 2026-12-01: 앞(적 쪽)에서 온 총알이 가슴에 맞아 등 뒤로 피가 튄다
+            var wound = BloodHits.Chest(animator, mansu.transform);
+            BloodHits.Wound(wound, -mansu.transform.forward + Vector3.down * 0.15f);
             // AlliedM1 normally follows both hands in AllyCombatant.LateUpdate. Until 2026-11-15 it was hung on the
             // firing hand for the fall, and that hand is flung up and stays up in the clip: the rifle stood in the
             // air over him for the rest of the scene. He lets go of it when he is hit and it drops where he knelt.
@@ -541,13 +544,30 @@ namespace FiveRivers.Narrative
             // filmed 2026-11-17 evening).
             var along = Vector3.ProjectOnPlane(owner.right, Vector3.up).normalized;
             var restRotation = Quaternion.LookRotation(Quaternion.AngleAxis(-10f, Vector3.up) * along, Vector3.up) * Quaternion.Euler(0f, 0f, 84f);
-            for (float t = 0f; t < MansuRifleDropTime; t += Time.deltaTime)
+            // 2026-12-01 재검수 "소총이 수평 그대로, 중력과 다른 빠르기로 떨어짐": 손을 떠난 소총은 정지에서 중력으로 떨어지며(체공
+            // √(2h/g)) 돌고, 개머리판 쪽이 먼저 바닥에 닿은 뒤 총열 쪽이 그 끝을 축으로 넘어가 눕는다(점점 빨리).
+            var tipped = restRotation * Quaternion.Euler(-28f, 0f, 0f);   // 뒤 끝(로컬 -Z)이 아래로 기운 채 닿는다
+            var endLocal = new Vector3(0f, 0f, -0.55f);
+            var endOnFloor = rest + restRotation * endLocal;               // 다 누웠을 때 그 끝의 자리 = 먼저 닿는 자리
+            var touch = endOnFloor - tipped * endLocal;                    // 그 끝이 닿는 순간 소총의 자리
+            float fall = Mathf.Max(0.05f, fromPosition.y - touch.y);
+            float airTime = Mathf.Sqrt(2f * fall / 9.81f);
+            for (float t = 0f; t < airTime; t += Time.deltaTime)
             {
                 if (rifle == null) yield break;
-                float u = t / MansuRifleDropTime;
-                var p = Vector3.Lerp(fromPosition, rest, u);
-                p.y = Mathf.Lerp(fromPosition.y, rest.y, u * u) + 0.08f * Mathf.Sin(u * Mathf.PI); // falls faster as it goes
-                rifle.SetPositionAndRotation(p, Quaternion.Slerp(fromRotation, restRotation, Mathf.SmoothStep(0f, 1f, u)));
+                float u = t / airTime;
+                var p = Vector3.Lerp(fromPosition, touch, u);
+                p.y = fromPosition.y - 0.5f * 9.81f * t * t;
+                rifle.SetPositionAndRotation(p, Quaternion.Slerp(fromRotation, tipped, u));
+                yield return null;
+            }
+            // 닿은 끝을 축으로 넘어간다 (점점 빨리)
+            for (float t = 0f; t < 0.16f; t += Time.deltaTime)
+            {
+                if (rifle == null) yield break;
+                float u = t / 0.16f; u *= u;
+                var r = Quaternion.Slerp(tipped, restRotation, u);
+                rifle.SetPositionAndRotation(endOnFloor - r * endLocal, r);
                 yield return null;
             }
             // one small bounce of the muzzle end

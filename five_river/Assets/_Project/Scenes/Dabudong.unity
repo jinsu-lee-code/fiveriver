@@ -20604,6 +20604,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: FiveRivers::FiveRivers.Combat.EnemyDirector
   director: {fileID: 1197750676}
   config: {fileID: 11400000, guid: 71f84c694cbbc3a48b49a64ff601114e, type: 2}
+  smgModel: {fileID: 919132149155446097, guid: 3b3afa53151c5ae438de79f48e4e2608, type: 3}
   points: {fileID: 307980274}
   enemyPrefab: {fileID: 5695150441772291799, guid: 5a49c4cee3f6f6843a15883024f8d3eb, type: 3}
   player: {fileID: 2037029270}
@@ -48891,8 +48892,6 @@ MonoBehaviour:
   emptyWalk: {fileID: 1827226128182048838, guid: cb504fdb6923033479267a0d513b3055, type: 3}
   kneel: {fileID: 1827226128182048838, guid: bdfdb14fb4210fa4cb74583e87549b4c, type: 3}
   jigeHeight: 1.25
-  jigeBehind: 0.42
-  jigeDown: 0.1
   porterScale: 1.5
 --- !u!4 &531930454
 Transform:
@@ -104463,7 +104462,7 @@ MonoBehaviour:
     lifetime: 0.15
   - kind: 1
     prefab: {fileID: 8233988043621463770, guid: f614d11f008b005488cb3bc5dfb1bedd, type: 3}
-    lifetime: 1
+    lifetime: 2.6
   - kind: 2
     prefab: {fileID: 1775383915530508667, guid: f9061bd693863284eb4936985110a33a, type: 3}
     lifetime: 1.5
@@ -104488,6 +104487,9 @@ MonoBehaviour:
   - kind: 9
     prefab: {fileID: 2108385640272558706, guid: 009a0227b9cc3394890f7c63d49398de, type: 3}
     lifetime: 5
+  - kind: 11
+    prefab: {fileID: 7514785556459043949, guid: af10d13c2953ba948b1f8019b697779b, type: 3}
+    lifetime: 1.2
 --- !u!114 &1197750680
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -104598,6 +104600,7 @@ MonoBehaviour:
   bulletMaterial: {fileID: 2100000, guid: 76fefdfce4dcaec4bbf77bbd6f54f2e7, type: 2}
   scorchMaterial: {fileID: 2100000, guid: afb85dea30be88845bcf67ddea54d746, type: 2}
   bloodMaterial: {fileID: 2100000, guid: 9e28632357c300d4085497316ff28584, type: 2}
+  spatterMaterial: {fileID: 2100000, guid: 65c11a4dd8de69841a667ff2cb96dacf, type: 2}
 --- !u!1 &1200300563
 GameObject:
   m_ObjectHideFlags: 0

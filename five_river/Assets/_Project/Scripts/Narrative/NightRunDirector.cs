@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections;
 using FiveRivers.Combat;
 using FiveRivers.Core;
@@ -52,6 +53,7 @@ namespace FiveRivers.Narrative
             director.HoldClock(this, true);
             player.SetHillExit(Exit.x);
             crate = MakeCrate();
+            PostSentries();
             subtitles.Say(text.nightRunOrder);
             yield return new WaitForSeconds(text.nightRunOrder.duration);
             subtitles.Say(text.nightRunHow);
@@ -76,11 +78,15 @@ namespace FiveRivers.Narrative
         {
             float exposed = 0f, nextFlare = -1f;
             int strikes = 0;
+            bool pastFirst = marks.Length <= 1;
             while (!done())
             {
                 if (director.Flow.Paused) { yield return null; continue; }
                 // 출구 표시에 다다르면(2.5 m) 바로 다음 표시로 — 참호 안(z < 1.5)에 서 있는 출구 자리에서 표시가 발밑에 멈춰 있었다(사람처럼 완주 확인)
-                var mark = marks.Length > 1 && !Outside && !Near(marks[0], 2.5f) ? marks[0] : marks[marks.Length - 1];
+                // 2026-12-01 (사람처럼 완주: 출구에서 2.5 m · 참호 위 z 1.0 에 서면 표시가 청음초 ↔ 출구로 1초마다 오가 봇이 제자리에서 빙빙 돎):
+                // 한 번 출구에 닿았거나 참호 밖으로 나갔으면 이 구간이 끝날 때까지 다음 표시로 고정한다.
+                if (!pastFirst && (Outside || Near(marks[0], 2.5f))) pastFirst = true;
+                var mark = pastFirst ? marks[marks.Length - 1] : marks[0];
                 ObjectiveMarker.Set(Ground(mark) + Vector3.up * 0.6f);
                 if (goal != null) objective.Show(goal); // 같은 글이면 다시 띄우지 않는다
                 else
@@ -95,15 +101,62 @@ namespace FiveRivers.Narrative
                     if (Time.time >= nextFlare) { flares.LaunchAt(player.transform.position.x + Random.Range(-6f, 6f), FlareZ); nextFlare = Time.time + FlareEvery; }
                     bool seen = flares.Illumination > LitAbove && (!player.Crouched || player.MoveInput.sqrMagnitude > 0.01f);
                     exposed = seen ? exposed + Time.deltaTime : Mathf.Max(0f, exposed - Time.deltaTime);
+                    // 2026-12-01 (사용자 지시 "청음초 가지러갈때 안멈추면 뭐 위험한 상황이 전혀 안나오니까"): 들키면 적 기관단총이
+                    // 실제로 쏜다 — 앞 흙에 총알이 튀며 다가오고(찾는 연사), 경고 때는 바로 곁에, 그다음은 몸에. 멈추면 그친다.
+                    if (seen && exposed > SearchAfter && strikes == 0 && Time.time >= nextBurst)
+                    {
+                        nextBurst = Time.time + BurstEvery;
+                        StartCoroutine(Burst(SearchFar, SearchNear));
+                    }
                     if (exposed > Grace)
                     {
                         // 경고를 듣고 Z 를 누를 틈(1.5초), 맞은 뒤에도 1초를 더 준다 — 경고 뒤 바로 쓰러지면 규칙을 배울 수 없다
                         exposed = strikes == 0 ? -1.5f : -1f;
-                        if (strikes++ == 0) subtitles.Say(text.nightRunFreeze);
-                        else health.TakeDamage(Damage, player.transform.position + new Vector3(0f, 3f, 60f));
+                        nextBurst = Time.time + BurstEvery;
+                        if (strikes++ == 0) { subtitles.Say(text.nightRunFreeze); StartCoroutine(Burst(CloseFar, CloseNear)); }
+                        else { StartCoroutine(Burst(CloseNear, 0f)); health.TakeDamage(Damage, player.transform.position + new Vector3(0f, 3f, 60f)); }
                     }
                 }
                 yield return null;
+            }
+        }
+
+        // ---- 2026-12-01 적 기관단총 연사 (들켰을 때만) ----
+        // 찾는 연사: 4~8 m 앞에서 1.6 m 까지 다가오는 흙 튐 · 경고: 2.5 m → 0.8 m(머리 옆을 스치는 소리) · 맞음: 0.8 m → 몸
+        public static float SearchAfter = 0.3f, BurstEvery = 1.7f, SearchFar = 7.5f, SearchNear = 1.6f, CloseFar = 2.5f, CloseNear = 0.8f;
+        public static float GunLineZ = 70f;
+        float nextBurst;
+        Effects effects;
+        FiveRivers.Audio.AudioDirector sound;
+
+        IEnumerator Burst(float from, float to)
+        {
+            if (effects == null) effects = FindFirstObjectByType<Effects>();
+            if (sound == null) sound = FindFirstObjectByType<FiveRivers.Audio.AudioDirector>();
+            var at = player.transform.position;
+            // 2026-12-01: 살아 있는 감시병이 있으면 그가 일어나 쏜다(총구 섬광 · 연사 소리), 없으면 보이지 않는 적 진지 선에서
+            var shooter = sentries.Where(e => e != null && e.Alive).OrderBy(_ => Random.value).FirstOrDefault();
+            Vector3 gun;
+            if (shooter != null) { gun = shooter.MuzzlePosition; if (enemies != null) enemies.SentryFlash(shooter); }
+            else
+            {
+                gun = Ground(new Vector3(at.x + Random.Range(-18f, 18f), 0f, GunLineZ)) + Vector3.up * 0.6f;
+                if (sound != null) sound.PlaySpatial("SFX_Enemy_SMG", gun);
+            }
+            int rounds = Random.Range(6, 10);
+            var toGun = gun - at; toGun.y = 0f; toGun.Normalize();
+            var across = Vector3.Cross(Vector3.up, toGun);
+            // 총알은 소리보다 먼저 닿는다 — 연사 소리와 거의 같이 흙이 튄다(70 m, 0.2초)
+            for (int i = 0; i < rounds; i++)
+            {
+                if (!Active || health.Current <= 0f) yield break;
+                float k = rounds > 1 ? i / (float)(rounds - 1) : 1f;
+                float d = Mathf.Lerp(from, to, k);
+                var me = player.transform.position;
+                var hit = Ground(me + toGun * d + across * Random.Range(-0.9f, 0.9f) * Mathf.Max(0.35f, d / from));
+                if (effects != null && d > 0.3f) effects.Spawn(EffectKind.ImpactDirt, hit, Quaternion.LookRotation(Vector3.up));
+                if (sound != null && d < 3f) sound.PlayAt("SFX_Bullet_Whiz", me + Vector3.up * 1.2f + across * Random.Range(-1.2f, 1.2f));
+                yield return new WaitForSeconds(Random.Range(0.07f, 0.1f));
             }
         }
 
@@ -155,6 +208,26 @@ namespace FiveRivers.Narrative
             ObjectiveMarker.Clear();
             objective.Hide();
             if (crate != null) Destroy(crate);
+            ClearSentries();
+        }
+
+        // ---- 2026-12-01 감시병 (사용자 지시 "탄가지러 나갈때도 적이 없어서 … 숙이고 조명탄에서 멈출이유가 없어") ----
+        // 청음초 너머 적 엄폐 지점(z 45~90)에 인민군 감시병 셋이 엎드려 이쪽을 지켜본다 — 조명탄 아래 윤곽이 보인다.
+        // 스스로 쏘거나 전진하지 않고, 플레이어가 빛 속에서 움직여 들키면 그중 하나가 일어나 연사한다(Burst). 쓰러뜨릴 수도 있다.
+        public static int SentryCount = 3;
+        public static float SentryMinZ = 45f, SentryMaxZ = 90f;
+        EnemyDirector enemies;
+        readonly System.Collections.Generic.List<EnemyAgent> sentries = new System.Collections.Generic.List<EnemyAgent>();
+        void PostSentries()
+        {
+            if (enemies == null) enemies = FindFirstObjectByType<EnemyDirector>();
+            ClearSentries();
+            if (enemies != null) sentries.AddRange(enemies.SpawnSentries(Post, SentryCount, SentryMinZ, SentryMaxZ));
+        }
+        void ClearSentries()
+        {
+            if (enemies != null) foreach (var e in sentries) if (e != null && e.Alive) enemies.Despawn(e);
+            sentries.Clear();
         }
     }
 }

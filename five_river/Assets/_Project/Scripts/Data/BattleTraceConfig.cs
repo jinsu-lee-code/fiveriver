@@ -25,6 +25,16 @@ namespace FiveRivers.Data
         public Vector2 bloodSize = new Vector2(0.7f, 1.1f);
         [Range(0f, 1f)] public float bloodOpacity = 0.55f;
 
+        [Header("피 (2026-12-01 사용자 지시 \"고어는 아니지만 피튀기는 19금\") — 맞은 자리 뒤로 튄 핏자국 · 몸 아래 번지는 웅덩이")]
+        [Min(0)] public int spatterMost = 60;
+        public Vector2 spatterSize = new Vector2(0.45f, 0.85f);
+        [Range(0f, 1f)] public float spatterOpacity = 0.9f;
+        [Tooltip("맞은 자리에서 총알 방향으로 핏자국이 닿을 수 있는 거리(m). 그 안에 땅 · 벽이 없으면 앞쪽 땅에 떨어진다")]
+        public float spatterReach = 2.5f;
+        [Tooltip("몸 아래 웅덩이가 처음 크기(비율)에서 다 번질 때까지(초)")]
+        public float poolGrowSeconds = 7f;
+        [Range(0f, 1f)] public float poolStartShare = 0.3f;
+
         [Header("투사")]
         [Tooltip("데칼이 표면 앞뒤로 닿는 깊이(m). 얕게 — 지나가는 사람 몸에 찍히지 않게")]
         public float depth = 0.25f;

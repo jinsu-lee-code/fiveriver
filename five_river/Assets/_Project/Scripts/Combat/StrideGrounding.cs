@@ -22,6 +22,25 @@ namespace FiveRivers.Combat
         // SlopeRate and then runs level for LevelAfter, the window starts afresh (short), from the offset last
         // learned on level ground.
         const float SlopeRate = 0.3f, LevelAfter = 0.08f;
+        // 2026-12-01 (12-01 동작 검수 "미뤄도 됨": 아군이 참호를 넘을 때 두 발 뜸 — 11-30 신체 점검 Temp/body_audit.txt, 고지 돌격
+        // 출발 참호 출구에서 Ally_2 47 cm · Ally_3 36 cm · 박용팔 38 cm, 셋이 0.4초 간격으로 차례로): 위의 창(Window)은 0.42초마다 한 번
+        // 배운 값을 0.8 m/s 로, 아래로는 MaxDown(0.22 m)까지만 따라가 몸 높이가 짧은 사이에 크게 바뀌는 참호 출구 비탈 · 둔덕에서는
+        // 두 발이 다 공중에 떠 있는 채 남았다. 이제 매 프레임, 낮은 쪽 발끝도 쉴 때 높이(rest)보다 FloatAllow 넘게 떠 있으면 그 넘은
+        // 만큼을 그 자리에서 내린다(CatchMost 까지). FloatAllow 는 달리기의 두 발 뜬 순간(디딘 발 위로 몇 cm)을 지우지 않을 만큼.
+        // 반대로 이렇게 내려 둔 몸 때문에 낮은 쪽 발끝이 SinkAllow 넘게 묻히면 그만큼 바로 올린다(0 보다 위로는 안 올림 — 오르막에서
+        // 앞발이 땅에 들어가는 것은 원래대로 창이 다룬다).
+        public const float FloatAllow = 0.10f, CatchMost = 0.5f, SinkAllow = 0.04f;
+
+        // 이번 프레임 몸 내림값: 창이 따라간 offset 에, 두 발이 다 뜬 만큼 · 내려서 묻힌 만큼을 바로 고친 값 (순수 계산, StrideGroundingTests).
+        // lowestGap: 애니메이션 그대로(내리기 전) 낮은 쪽 발끝의 땅 위 높이, rest: 서 있을 때 발끝 높이.
+        public static float CatchFloat(float offset, float lowestGap, float rest)
+        {
+            float over = lowestGap + offset - rest - FloatAllow;
+            if (over > 0f) return Mathf.Max(offset - over, -CatchMost);
+            float under = rest - SinkAllow - (lowestGap + offset);
+            if (under > 0f && offset < 0f) return Mathf.Min(offset + under, 0f);
+            return offset;
+        }
 
         // Set by whoever moves him (HillAllies): true while he is stepping.
         public bool Active { get; set; }
@@ -33,7 +52,7 @@ namespace FiveRivers.Combat
         float rest = 0.05f, offset, target, learned, windowLow = float.MaxValue, windowTime, window = FirstWindow;
         bool hasLearned, wasActive;
         float lastBodyY, levelTime, levelLearned;
-        bool onSlope, hasLevel;
+        bool onSlope, hasLevel, caught;   // caught: 이번 창 안에서 두 발 뜸을 바로 내린 적이 있다 (그러면 창도 MaxDown 보다 깊이 배운다)
         Vector3 written;
         bool wrote;
 
@@ -63,12 +82,13 @@ namespace FiveRivers.Combat
             // frame, so writing again would add up.
             if (wrote && hips.localPosition == written) return;
             wrote = false;
+            float lowNow = float.NaN;
             if (Active)
             {
                 if (!wasActive)
                 {
-                    windowLow = float.MaxValue; windowTime = 0f; window = FirstWindow; target = hasLearned ? learned : 0f;
-                    lastBodyY = body.position.y; onSlope = false; levelTime = 0f;
+                    windowLow = float.MaxValue; windowTime = 0f; window = FirstWindow; target = hasLearned ? Mathf.Max(learned, -MaxDown) : 0f;   // 두 발 뜸으로 깊이 배운 값은 다음 출발에 그대로 쓰지 않는다
+                    lastBodyY = body.position.y; onSlope = false; levelTime = 0f; caught = false;
                 }
                 float climb = Time.deltaTime > 0f ? Mathf.Abs(body.position.y - lastBodyY) / Time.deltaTime : 0f;
                 lastBodyY = body.position.y;
@@ -77,23 +97,31 @@ namespace FiveRivers.Combat
                 {
                     onSlope = false;
                     windowLow = float.MaxValue; windowTime = 0f; window = FirstWindow;
-                    target = learned = hasLevel ? levelLearned : 0f;
+                    target = learned = hasLevel ? Mathf.Max(levelLearned, -MaxDown) : 0f;
                 }
-                windowLow = Mathf.Min(windowLow, Mathf.Min(Gap(leftToes.position), Gap(rightToes.position)));
+                lowNow = Mathf.Min(Gap(leftToes.position), Gap(rightToes.position));
+                windowLow = Mathf.Min(windowLow, lowNow);
                 windowTime += Time.deltaTime;
                 if (windowTime >= window)
                 {
                     window = Window;
-                    target = learned = Mathf.Clamp(rest - windowLow, -MaxDown, MaxUp);
+                    target = learned = Mathf.Clamp(rest - windowLow, caught ? -CatchMost : -MaxDown, MaxUp);
                     hasLearned = true;
                     if (!onSlope) { levelLearned = learned; hasLevel = true; }
                     windowLow = float.MaxValue;
                     windowTime = 0f;
+                    caught = false;
                 }
             }
             else target = 0f;
             wasActive = Active;
             offset = Mathf.MoveTowards(offset, target, Rate * Time.deltaTime);
+            if (!float.IsNaN(lowNow))
+            {
+                float fixedOffset = CatchFloat(offset, lowNow, rest);
+                if (fixedOffset < offset) caught = true;
+                offset = fixedOffset;
+            }
             if (Mathf.Abs(offset) < 0.0005f) return;
             hips.position += Vector3.up * offset;
             written = hips.localPosition;

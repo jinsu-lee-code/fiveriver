@@ -58,6 +58,7 @@ namespace FiveRivers.Narrative
             public bool released;
             public int stage;
             public float stageTime;
+            public float landAt = -1f;   // 걸터앉았다 내려와 발이 땅에 닿은 시각 (stage 1 시간, 아직이면 -1)
             public Vector3 jumpFrom, jumpTo;
             public DismountPose pose;
             public Quaternion face;
@@ -350,6 +351,67 @@ namespace FiveRivers.Narrative
         public static readonly AnimationCurve LeanCurve = Smooth(new Keyframe(0f, 0f), new Keyframe(.28f, .35f), new Keyframe(.42f, .2f), new Keyframe(.75f, .3f), new Keyframe(1.06f, .5f), new Keyframe(1.22f, 1f), new Keyframe(1.40f, .8f), new Keyframe(1.65f, .35f), new Keyframe(1.85f, 0f));
         const float SquatRelease = 2.2f; // per second, once he is walking
 
+        // ---- 2026-12-01 내딛어 내리기 (위 곡선 셋은 더 쓰지 않는다) ----
+        public const float DismountGravity = 9.81f;
+        // 짐칸 끝에서 숙이는 시간(초), 앞으로 나가는 거리(m), 닿은 뒤 다 일어설 때까지(초)
+        public static float StepOffAt = .35f, StepOffReach = .35f, LandRecover = .9f;
+        // 걸터앉기: SitFrom~SitTo 에 앉고, 손은 SitHandsFrom 부터 짚고, SitPushAt 에 밀고 내려온다. 내려뜨린 발은 뿌리 아래 HangDepth.
+        // PushOffSeconds 동안 StepOffReach 만큼 앞으로 (짐칸 모서리에서 엉덩이를 떼어 낸다)
+        public static float SitFrom = .25f, SitTo = 1.15f, SitHandsFrom = .4f, SitPushAt = 1.6f, PushOffSeconds = .3f, HangDepth = .33f;
+        // 시각 t 의 (Sit, Hands, Lean) — 밀고 난 뒤 Sit 는 0.22초에, Hands 는 0.12초에 0 으로 (순수 계산, 테스트)
+        public static Vector3 SitCurves(float t)
+        {
+            float sit = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(SitFrom, SitTo, t));
+            float hands = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(SitHandsFrom, SitTo, t));
+            float lean = .1f * sit;
+            if (t >= SitPushAt)
+            {
+                // 2026-12-01 재검수: 손으로 짚은 채 엉덩이를 모서리 밖으로 밀어낸 뒤(PushSlide) 떨어지고, 다리는 떨어지는 동안
+                // LegsOpenSeconds 에 걸쳐 펴진다 (예전 0.22초 + 다리 비율이 sit 0.6 아래에서 한꺼번에 펴져 공중에서 꼿꼿이 섰다)
+                float tau = t - SitPushAt - PushSlide;
+                sit = tau <= 0f ? 1f : 1f - Mathf.SmoothStep(0f, 1f, tau / LegsOpenSeconds);
+                hands = tau <= 0f ? 1f : 1f - Mathf.Clamp01(tau / .1f);
+                lean = .1f + .15f * Mathf.Clamp01((t - SitPushAt) / .25f);
+            }
+            return new Vector3(sit, hands, lean);
+        }
+        public static float PushSlide = .12f, PushSlideReach = .12f, LegsOpenSeconds = .32f;
+
+        // 떨어지는 동안 뿌리 높이와 발 높이 (순수 계산, 테스트): 골반은 앉은 높이에서 중력으로, 발은 내려뜨린 자리(골반 아래
+        // SitHeight + HangDepth)에서 선 자리(뿌리)로 sit 만큼 섞인다
+        public static Vector2 DropHeights(float bedY, float tau, float sit, float standHips)
+        {
+            float hipsY = bedY + DismountPose.SitHeight - .5f * DismountGravity * Mathf.Max(0f, tau) * Mathf.Max(0f, tau);
+            float rootY = hipsY - Mathf.Lerp(standHips, DismountPose.SitHeight, sit);
+            float footY = Mathf.Lerp(rootY, hipsY - DismountPose.SitHeight - HangDepth, sit);
+            return new Vector2(rootY, footY);
+        }
+        // 높이 h(m) 를 수직 속도 0 에서 떨어지는 시간
+        public static float FlightTime(float fall) => Mathf.Sqrt(2f * Mathf.Max(0f, fall) / DismountGravity);
+        // 시각 t 의 (Crouch, Lean). 숙임 → 공중에서 다리를 펴 땅을 찾음 → 닿고 0.12초에 무릎으로 받아 가장 깊이 → 일어섬
+        public static Vector2 DismountCurves(float t, float takeoff, float land)
+        {
+            float crouch, lean;
+            if (t < takeoff)
+            {
+                float u = Mathf.SmoothStep(0f, 1f, t / Mathf.Max(.01f, takeoff));
+                crouch = .22f * u; lean = .35f * u;
+            }
+            else if (t < land)
+            {
+                float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - takeoff) / Mathf.Max(.01f, (land - takeoff) * .5f)));
+                crouch = Mathf.Lerp(.22f, .04f, u); lean = Mathf.Lerp(.35f, .2f, u);
+            }
+            else
+            {
+                float s = t - land;
+                if (s < .12f) { float u = Mathf.Sin(s / .12f * Mathf.PI * .5f); crouch = Mathf.Lerp(.04f, .62f, u); lean = Mathf.Lerp(.2f, .7f, u); }
+                else if (s < .22f) { crouch = .62f; lean = .7f; }
+                else { float u = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((s - .22f) / Mathf.Max(.01f, LandRecover - .22f))); crouch = Mathf.Lerp(.62f, 0f, u); lean = Mathf.Lerp(.7f, 0f, u); }
+            }
+            return new Vector2(crouch, lean);
+        }
+
         static AnimationCurve Smooth(params Keyframe[] keys)
         {
             var curve = new AnimationCurve(keys);
@@ -403,9 +465,10 @@ namespace FiveRivers.Narrative
                     if (!WalkRoute(p, deltaTime, false)) return;
                     p.stage = 1;
                     p.stageTime = 0f;
+                    p.landAt = -1f;
                     var back = -transform.forward; back.y = 0f; back.Normalize();
                     p.jumpFrom = p.body.position;
-                    p.jumpTo = p.jumpFrom + back * landingReach;
+                    p.jumpTo = p.jumpFrom + back * StepOffReach;
                     Ground(ref p.jumpTo);
                     p.body.rotation = Quaternion.LookRotation(back);
                     if (p.animator != null)
@@ -424,17 +487,45 @@ namespace FiveRivers.Narrative
                 {
                     p.stageTime += deltaTime;
                     float t = p.stageTime;
-                    // a ballistic hop off the tailgate that touches down exactly at the clip's landing frame
-                    float flight = Mathf.Max(.05f, dismountLand - dismountTakeoff);
-                    float fall = p.jumpFrom.y - p.jumpTo.y;
-                    float up = (.5f * 9.81f * flight * flight - fall) / flight;
-                    float air = Mathf.Clamp(t - dismountTakeoff, 0f, flight);
-                    Vector3 position = Vector3.Lerp(p.jumpFrom, p.jumpTo, Mathf.SmoothStep(0f, 1f, air / flight));
-                    position.y = t >= dismountLand ? p.jumpTo.y : p.jumpFrom.y + up * air - .5f * 9.81f * air * air;
+                    // 2026-12-01 (AA 검수 반려 "트럭 하차: 앉은 채로 공중을 이동"): 예전에는 짐칸 끝에서 위로 뛰어 1.2 m 를 날며 두 발을
+                    // 끌어올려(Tuck) 앉은 자세로 공중을 지나갔다. 이제 짐칸 끝에서 내딛듯 떨어진다 — 수직 속도 0 에서 중력으로만
+                    // 떨어지고(체공 = √(2h/g)), 앞으로는 StepOffReach 만 나간다(앞으로 가는 속도는 일정). 공중에서 다리는 거의 펴
+                    // 발이 몸 아래로 땅을 향하고, 닿는 순간 무릎으로 받는다. 자세 값은 DismountCurves(순수 계산, 테스트).
+                    // 2026-12-01 재검: 1.40 m 짐칸에서 선 자세 그대로 떨어지는 것은 마네킹 같았다 → 짐칸 끝에 걸터앉아 손으로 짚고
+                    // 다리를 내려뜨린 뒤 밀고 내려온다. 골반은 앉은 높이에서 중력으로만 떨어지고 다리는 공중에서 펴진다.
+                    var sit = SitCurves(t);
+                    Vector3 position = p.jumpFrom;
+                    if (t >= SitPushAt)
+                    {
+                        var outward = p.jumpTo - p.jumpFrom; outward.y = 0f;
+                        var dir = outward.sqrMagnitude > 1e-6f ? outward.normalized : Vector3.zero;
+                        float push = t - SitPushAt, tau = push - PushSlide;
+                        if (tau <= 0f)
+                        {
+                            // 손으로 짚은 채 엉덩이를 모서리 밖으로 밀어낸다 (아직 짐칸 높이)
+                            position = p.jumpFrom + dir * (PushSlideReach * Mathf.SmoothStep(0f, 1f, push / PushSlide));
+                        }
+                        else
+                        {
+                            float standHips = p.pose != null ? p.pose.StandHips : .8f;
+                            var h = DropHeights(p.jumpFrom.y, tau, sit.x, standHips);
+                            var from = p.jumpFrom + dir * PushSlideReach;
+                            position = Vector3.Lerp(from, p.jumpTo, Mathf.Clamp01(tau / PushOffSeconds));
+                            position.y = h.x;
+                            if (p.landAt < 0f && h.y <= p.jumpTo.y) p.landAt = t;
+                            if (p.landAt >= 0f) position.y = p.jumpTo.y;
+                        }
+                    }
                     p.body.position = position;
-                    if (p.pose != null) { p.pose.Crouch = Mathf.Clamp01(CrouchCurve.Evaluate(t)); p.pose.Tuck = Mathf.Clamp01(TuckCurve.Evaluate(t)); p.pose.Lean = Mathf.Clamp01(LeanCurve.Evaluate(t)); }
-                    if (t >= dismountLand && JoinedCount == 0 && index == 0) RaiseArrived();
-                    if (t < dismountLength - .2f) return;
+                    if (p.pose != null)
+                    {
+                        p.pose.Dropping = t >= SitPushAt + PushSlide;
+                        var land = p.landAt >= 0f ? DismountCurves(t, p.landAt - .01f, p.landAt) : new Vector2(0f, sit.z);
+                        p.pose.Sit = p.landAt >= 0f ? 0f : sit.x; p.pose.Hands = sit.y;
+                        p.pose.Crouch = land.x; p.pose.Tuck = 0f; p.pose.Lean = p.landAt >= 0f ? land.y : sit.z;
+                    }
+                    if (p.landAt >= 0f && JoinedCount == 0 && index == 0) RaiseArrived();
+                    if (p.landAt < 0f || t < p.landAt + LandRecover - .2f) return;
                     p.stage = 2; // the pose stays on: EaseOutOfSquat lets the rest of the squat out as he walks
                     p.route.Clear();
                     p.next = 0;

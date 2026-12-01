@@ -129,6 +129,9 @@ namespace FiveRivers.Combat
         // chest's own frame (the standing idle turns the chest about 40 degrees from the feet), metres, right side; the
         // left is mirrored. The elbow hint points back and a little out.
         public static Vector3 HangHand = new Vector3(0.05f, -0.44f, 0.05f);
+        // 2026-12-01 (화면 확인 B5_dawn_Ally_3_lhand): 등에 멘 소총의 개머리판이 왼쪽 엉덩이 뒤로 내려와 늘어뜨린 왼손에 닿았다 →
+        // 왼손만 이만큼 더 옮긴다(왼손 기준: x 바깥쪽 +, y 위 +, z 앞 +, m)
+        public static Vector3 HangLeftClear = new Vector3(0.03f, 0f, 0.05f);
         static readonly Vector3 HangElbow = new Vector3(.25f, -.3f, -.9f);
         public void ApplySlungArms()
         {
@@ -143,7 +146,19 @@ namespace FiveRivers.Combat
             var rightRotation = Quaternion.LookRotation((-up + forward * 0.2f).normalized, -right) * Quaternion.Inverse(rightPalmFrame);
             Solve(rightUpper, rightFore, rightHand, rightUpper.position + torso(HangHand), rightRotation, torso(HangElbow), fit, true);
             var leftRotation = Quaternion.LookRotation((-up + forward * 0.2f).normalized, right) * Quaternion.Inverse(leftPalmFrame);
-            Solve(leftUpper, leftFore, leftHand, leftUpper.position + torso(Vector3.Scale(HangHand, mirror)), leftRotation, torso(Vector3.Scale(HangElbow, mirror)), fit, true);
+            Solve(leftUpper, leftFore, leftHand, leftUpper.position + torso(Vector3.Scale(HangHand + HangLeftClear, mirror)), leftRotation, torso(Vector3.Scale(HangElbow, mirror)), fit, true);
+            // 2026-12-01 (12-01 동작 검수: 정규군 서 있을 때 빈손이 주먹): 소총이 등에 있으니 늘어뜨린 두 손은 서 있기 클립의 쥔 손 대신
+            // 반쯤 편 손 (오프닝 분대원의 RelaxedHands 와 같은 비율). 프레임마다 한 번만 불린다(AllyCombatant.LateUpdate).
+            foreach (var chain in leftFingers) RelaxChain(chain, RelaxedHands.Share);
+            foreach (var chain in rightFingers) RelaxChain(chain, RelaxedHands.Share);
+            RelaxChain(leftThumb, RelaxedHands.ThumbShare);
+            RelaxChain(rightThumb, RelaxedHands.ThumbShare);
+        }
+
+        void RelaxChain(Transform[] chain, float share)
+        {
+            foreach (var bone in chain)
+                if (bone != null && fingerRest.TryGetValue(bone, out var rest)) bone.localRotation = RelaxedHands.Relax(rest, bone.localRotation, share, 1f);
         }
 
         // Standing carry: the ready pose for the opt-in actor, Park's carry profile otherwise.

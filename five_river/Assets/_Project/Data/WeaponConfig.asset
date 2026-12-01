@@ -35,7 +35,7 @@ MonoBehaviour:
   bazookaRockets: 5
   bazookaReloadTime: 2.2
   bazookaEquipTime: 0.7
-  bazookaAimFov: 55
+  bazookaAimFov: 22
   bazookaRecoilPitch: 4
   rocketSpeed: 60
   rocketLifetime: 3

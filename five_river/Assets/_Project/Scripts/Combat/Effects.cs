@@ -17,6 +17,7 @@ namespace FiveRivers.Combat
         ClipEject = 8, // M1 빈 클립이 튀어나감 (8발째, ANIM_SPEC 3-3 "사격 이벤트 ClipEject로 코드에서 처리")
         TankDestroyed = 9, // 측면 2발째 · 전차 정지 순간의 큰 폭발 (VFX_Tank_DestroyExplosion)
         TankMuzzle = 10,
+        BloodSpray = 11, // 2026-12-01 사람이 총에 맞은 자리: 회전의 앞(+Z)이 총알 방향 (VFX_Blood_Spray, BloodHits)
     }
 
     // 일회성 효과(VFX_ 프리팹)를 만들고, 체크포인트 복구 · 새 회차 때 한꺼번에 지운다 (ART_SPEC 공통 체크 V5).

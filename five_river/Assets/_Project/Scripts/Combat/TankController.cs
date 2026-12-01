@@ -182,6 +182,7 @@ namespace FiveRivers.Combat
             if (destroyedModel != null) destroyedModel.SetActive(false);
             state = at == points.tankHold ? State.Holding : State.Approach;
             approachElapsed = 0f;
+            creepFrom = -1f; creepDone = false;
             SideHits = 0;
             smoke.SetActive(false);
             fire.SetActive(false);
@@ -229,6 +230,9 @@ namespace FiveRivers.Combat
             // the entrance sequence is driving the tank: no approach, no turret tracking, no fire of its own
             if (Scripted) return;
 
+            if (state == State.Holding && config.creepToTrench && !creepDone && director.Flow.Section == FlowSection.Tank)
+                UpdateCreep();
+
             if (state == State.Approach)
             {
                 approachElapsed += Time.deltaTime;
@@ -272,6 +276,61 @@ namespace FiveRivers.Combat
                 FireCannon();
                 warning.Fired();
             }
+        }
+
+        // ---- 2026-12-01 참호로 밀고 들어옴 ----
+        // 정지 자리에서 creepDelay 초 동안 옆면을 보이며 서서 쏜 뒤, 제자리에서 길 방향으로 돌아서(creepPivotSeconds) 내려오던 전차 길
+        // (출발점 → 정지 자리를 이은 선)을 그대로 따라 참호 동쪽 옆을 지나 진지 뒤(creepRoadEndZ)까지 내려온다 — 들판을 가로지르지 않는다
+        // (사용자 지시 "길을 만들어서 뚫고 들어오는거 고쳐"). 시도 상한 creepArriveEarly 초 전에 끝자리에 닿게 빠르기를 맞추고, 닿으면
+        // 코앞에서 쏘아 플레이어가 쓰러진다(사망 → 전차 재시도). 바퀴 · 궤도는 움직인 거리만큼 돈다. 측면 2발로 서면 그 자리에서 멈춘다.
+        float creepFrom = -1f;
+        bool creepDone;
+        Vector3 roadFrom, roadTo, roadDir;
+        float holdYaw, roadYaw;
+
+        void BeginCreep()
+        {
+            roadFrom = new Vector3(body.position.x, 0f, body.position.z);
+            var along = points.tankHold.position - points.tankStart.position; along.y = 0f;
+            roadDir = along.sqrMagnitude > 0.01f ? along.normalized : Vector3.back;
+            float run = Mathf.Abs(roadDir.z) > 0.01f ? (config.creepRoadEndZ - roadFrom.z) / roadDir.z : 30f;
+            roadTo = roadFrom + roadDir * Mathf.Max(0f, run);
+            holdYaw = Mathf.Atan2(body.forward.x, body.forward.z) * Mathf.Rad2Deg;
+            roadYaw = Mathf.Atan2(roadDir.x, roadDir.z) * Mathf.Rad2Deg;
+            creepFrom = (float)director.Flow.TankAttemptTime;
+        }
+
+        void UpdateCreep()
+        {
+            if (creepFrom < 0f) BeginCreep();
+            var flow = director.Flow;
+            float t = (float)flow.TankAttemptTime - creepFrom - config.creepDelay;
+            if (t < 0f) return;                                   // 아직 정지 자리에서 쏜다
+            float yaw = holdYaw; var p = roadFrom; float s = 0f;
+            if (t < config.creepPivotSeconds)
+                yaw = Mathf.LerpAngle(holdYaw, roadYaw, Mathf.SmoothStep(0f, 1f, t / config.creepPivotSeconds));
+            else
+            {
+                yaw = roadYaw;
+                float span = Mathf.Max(5f, (float)flow.TankAttemptLimit - config.creepArriveEarly - creepFrom - config.creepDelay - config.creepPivotSeconds);
+                s = Mathf.Clamp01((t - config.creepPivotSeconds) / span);
+                p = Vector3.Lerp(roadFrom, roadTo, s * s * (2f - s));   // 멈춘 데서 서서히 출발, 끝은 고른 빠르기
+            }
+            body.SetPositionAndRotation(new Vector3(p.x, body.position.y, p.z), Quaternion.Euler(0f, yaw, 0f));
+            if (driveTerrain != null) AlignWithGround();
+            if (s >= 1f) Overrun();
+        }
+
+        // 참호에 닿았다: 코앞에서 한 발 — 막지 못하면 죽는다
+        void Overrun()
+        {
+            creepDone = true;
+            var at = player.transform.position;
+            effects.Spawn(EffectKind.TankMuzzle, gunMuzzle.position, gunMuzzle.rotation);
+            effects.Spawn(EffectKind.CannonBlast, at, Quaternion.identity);
+            CannonFired?.Invoke();
+            ShellLanded?.Invoke(at, true);
+            if (playerHealth != null) playerHealth.Kill(body.position);
         }
 
         // 예고 때 얹은 포탑 조정을 벗긴다 (추적 상태에 쌓이지 않게)

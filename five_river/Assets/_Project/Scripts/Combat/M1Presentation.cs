@@ -428,7 +428,9 @@ namespace FiveRivers.Combat
 
         // Once the clip is home the authored index stays almost straight (knuckle 13° against the middle finger's 74°)
         // and reads as pointing; curl it with the other fingers while the hand rests over the receiver.
-        static readonly float[] IndexRelaxCurl={28f,16f,18f};
+        // 2026-12-01: 구운 동작의 손가락을 네 손가락 한 흐름으로 다시 썼다(메뉴 M1 Reload Fingers 20261201) — 검지가 더는 곧게 펴지지 않아
+        // 이 굽힘을 얹으면 검지만 한 번 더 굽었다 펴졌다. 굽힘은 0 으로, 엄지 모으기(RelaxThumb)만 남긴다.
+        static readonly float[] IndexRelaxCurl={0f,0f,0f};
         void RelaxIndex(float p)
         {
             float w=Window(p,.64f,.70f,.84f,.92f);

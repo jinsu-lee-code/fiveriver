@@ -20,7 +20,7 @@ MonoBehaviour:
   shellScorchSize: {x: 3, y: 4.2}
   scorchOpacity: 0.8
   bloodMost: 40
-  bloodSize: {x: 0.7, y: 1.1}
-  bloodOpacity: 0.55
+  bloodSize: {x: 0.9, y: 1.4}
+  bloodOpacity: 0.8
   depth: 0.25
   range: 70

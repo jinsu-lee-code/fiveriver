@@ -144,6 +144,9 @@ namespace FiveRivers.Combat
         static readonly int Fire = Animator.StringToHash("Fire");
 
         public bool IsReacting => initialized && Time.time - firedAt < settleSeconds;
+        // 2026-12-01: 탄약수가 로켓을 실제 발사관 뒤 입구로 밀어 넣도록 (LoaderTeamDirector.UpdateProps)
+        public Transform RearMouth => rearMouth;
+        public Transform Muzzle => muzzle;
 
         void Awake()
         {
