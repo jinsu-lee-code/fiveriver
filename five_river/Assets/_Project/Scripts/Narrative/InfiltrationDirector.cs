@@ -125,6 +125,13 @@ namespace FiveRivers.Narrative
             yield return new WaitForSeconds(retry ? 1.2f : WarnToRush);
             subtitles.Say(text.infiltrationShout);
             AllyCombatant.ExtraFight = true;
+            // 2026-12-01 (사용자 지시 "참호안에 적이 들어왔는지 확인이 잘안되는데 그걸 보이게"): 밤 · 40 m 떨어진 참호 서쪽 끝이라
+            // 들어온 적이 보이지 않았다 → 외치는 순간 우리 쪽이 참호 서쪽 끝 위로 조명탄을 올리고(싸움 동안 FlareEvery 초마다),
+            // 뛰어드는 쪽에서 인민군 함성이 들린다.
+            Light();
+            nextFlare = Time.time + FlareEvery;
+            if (sound == null) sound = FindFirstObjectByType<FiveRivers.Audio.AudioDirector>();
+            if (sound != null) sound.PlaySpatial("SFX_KPA_Shout_Distant", OutsideWestEnd + Vector3.up * 1.6f);
             ObjectiveMarker.Set(new Vector3(GoToX, -1f, TrenchZ));
             var face = player.transform.position;
             for (int i = 0; i < Count; i++)
@@ -140,6 +147,7 @@ namespace FiveRivers.Narrative
             while (Time.time < until && Alive() > 0)
             {
                 ShowCount();
+                if (Time.time >= nextFlare) { Light(); nextFlare = Time.time + FlareEvery; }
                 if (player.transform.position.x < GoToX + 3f) ObjectiveMarker.Clear(); // 다 왔으면 표시는 내린다
                 yield return null;
             }
@@ -149,6 +157,17 @@ namespace FiveRivers.Narrative
             subtitles.Say(text.infiltrationAfter);
             yield return new WaitForSeconds(AfterFight);
             // 2026-11-30 기획 검토 문제 1: 박격포 · 부상병은 재정비 첫머리로 옮겼다(MortarDirector). 여기서는 곧장 정적 완료.
+        }
+
+        public static float FlareEvery = 14f;
+        public static Vector3 FlareOver = new Vector3(-20f, 0f, 5f);   // 참호 서쪽 끝 바로 앞 위
+        float nextFlare;
+        FlareDirector flares;
+        FiveRivers.Audio.AudioDirector sound;
+        void Light()
+        {
+            if (flares == null) flares = FindFirstObjectByType<FlareDirector>();
+            if (flares != null) flares.LaunchAt(FlareOver.x + Random.Range(-3f, 3f), FlareOver.z + Random.Range(-1f, 2f));
         }
 
         int Alive()

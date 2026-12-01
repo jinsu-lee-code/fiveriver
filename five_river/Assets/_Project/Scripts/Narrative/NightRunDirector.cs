@@ -61,9 +61,9 @@ namespace FiveRivers.Narrative
             for (int step = 0; step < 3; step++)
             {
                 if (step == 1) hold.Reset();
-                var leg = step == 0 ? Leg(text.nightRunGo, () => Near(Post), Exit, Post)
-                        : step == 1 ? Leg(null, () => hold.Done, Post)
-                        : Leg(text.nightRunBack, () => player.transform.position.z < 0f || Near(Exit, 2f), Exit); // 출구 표시에 닿아도 귀환(표시 자리는 참호 끝 비탈 위라 z < 0 이 안 될 수 있다)
+                var leg = step == 0 ? Leg(text.nightRunGo, () => Near(Post), false, Exit, Post)
+                        : step == 1 ? Leg(null, () => hold.Done, false, Post)
+                        : Leg(text.nightRunBack, () => player.transform.position.z < 0f || Near(Exit, 2f), true, Exit); // 출구 표시에 닿아도 귀환(표시 자리는 참호 끝 비탈 위라 z < 0 이 안 될 수 있다)
                 while (health.Current > 0f && leg.MoveNext()) yield return leg.Current;
                 if (health.Current <= 0f) { yield return Retry(); step = -1; continue; }
                 if (step == 1 && crate != null) crate.SetActive(false);
@@ -74,9 +74,13 @@ namespace FiveRivers.Narrative
         }
 
         // One stretch: show the objective and the next marker until done(). Flares go up while he is outside the trench.
-        IEnumerator Leg(string goal, System.Func<bool> done, params Vector3[] marks)
+        // alerted (돌아오는 길, 2026-12-01 사용자 지시 "탄가지고 참호로 돌아올때도 z안누르면 총을 맞게끔"): 상자를 챙긴 순간 적이 눈치채
+        // 곧바로 조명탄을 올리고, 돌아가는 동안은 일어서 있으면 어둠 속에서도 들킨다 — Z 로 숙여 가야 한다(빛 속에선 숙여도 움직이면 들킴).
+        public static float AlertedFirstFlare = 0.6f, AlertedFlareEvery = 16f;
+        IEnumerator Leg(string goal, System.Func<bool> done, bool alerted, params Vector3[] marks)
         {
             float exposed = 0f, nextFlare = -1f;
+            if (alerted && Outside) { nextFlare = Time.time + AlertedFirstFlare; subtitles.Say(text.nightRunAlert); }
             int strikes = 0;
             bool pastFirst = marks.Length <= 1;
             while (!done())
@@ -98,8 +102,9 @@ namespace FiveRivers.Narrative
                 if (Outside)
                 {
                     if (nextFlare < 0f) nextFlare = Time.time + FirstFlare;
-                    if (Time.time >= nextFlare) { flares.LaunchAt(player.transform.position.x + Random.Range(-6f, 6f), FlareZ); nextFlare = Time.time + FlareEvery; }
-                    bool seen = flares.Illumination > LitAbove && (!player.Crouched || player.MoveInput.sqrMagnitude > 0.01f);
+                    if (Time.time >= nextFlare) { flares.LaunchAt(player.transform.position.x + Random.Range(-6f, 6f), FlareZ); nextFlare = Time.time + (alerted ? AlertedFlareEvery : FlareEvery); }
+                    bool lit = flares.Illumination > LitAbove;
+                    bool seen = lit ? (!player.Crouched || player.MoveInput.sqrMagnitude > 0.01f) : alerted && !player.Crouched;
                     exposed = seen ? exposed + Time.deltaTime : Mathf.Max(0f, exposed - Time.deltaTime);
                     // 2026-12-01 (사용자 지시 "청음초 가지러갈때 안멈추면 뭐 위험한 상황이 전혀 안나오니까"): 들키면 적 기관단총이
                     // 실제로 쏜다 — 앞 흙에 총알이 튀며 다가오고(찾는 연사), 경고 때는 바로 곁에, 그다음은 몸에. 멈추면 그친다.

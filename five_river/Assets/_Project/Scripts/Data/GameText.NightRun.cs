@@ -9,7 +9,9 @@ namespace FiveRivers.Data
         public Line nightRunHow = new Line { speaker = "박용팔", text = "조명탄 뜨면 숙이고 꼼짝 마라. 움직이는 놈부터 맞는다.", duration = 4.0f };
         public string nightRunGo = "둔덕으로 나가 앞 청음초까지 가라 · 조명탄이 뜨면 Z 로 숙이고 멈춰라";
         public string nightRunTake = "청음초의 탄 상자를 챙겨라 · F 길게";
-        public string nightRunBack = "참호로 돌아가라 · 조명탄이 뜨면 멈춰라";
+        // 2026-12-01: 돌아오는 길은 적이 눈치채 일어서면 어둠 속에서도 맞는다
+        public string nightRunBack = "참호로 돌아가라 · Z 로 숙여서 · 조명탄 아래선 멈춰라";
+        public Line nightRunAlert = new Line { speaker = "박용팔", text = "놈들이 눈치챘다! 숙여서 기어 와라!", duration = 2.4f };
         public Line nightRunFreeze = new Line { speaker = "박용팔", text = "멈춰라! 숙여!", duration = 1.6f };
         public Line nightRunHome = new Line { speaker = "박용팔", text = "됐다, 들어와라. 고개 숙이고.", duration = 2.6f };
     }
