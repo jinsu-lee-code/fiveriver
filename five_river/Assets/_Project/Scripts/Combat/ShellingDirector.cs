@@ -135,7 +135,7 @@ namespace FiveRivers.Combat
             if (close)
             {
                 player.AddShake(config.closeShakeDegrees, config.closeShakeSeconds);
-                if (sound != null) sound.Deafen(config.closeDeafenSeconds, 1f, true);
+                if (sound != null) sound.Deafen(config.closeDeafenSeconds, 1f, true, ring: false);
                 RaiseDust(1f);
                 if (effects != null && config.dirtShowerPrefab != null)
                 {
@@ -152,7 +152,7 @@ namespace FiveRivers.Combat
                     player.AddShake(config.shakeDegrees * k * k * 1.6f, config.shakeSeconds * Mathf.Lerp(0.6f, 1f, k));
                 }
                 if (sound != null && distance < config.deafenRange)
-                    sound.Deafen(config.deafenSeconds * Mathf.Lerp(0.5f, 1f, 1f - distance / config.deafenRange), Mathf.Lerp(0.45f, 0.9f, 1f - distance / config.deafenRange), false);
+                    sound.Deafen(config.deafenSeconds * Mathf.Lerp(0.5f, 1f, 1f - distance / config.deafenRange), Mathf.Lerp(0.45f, 0.9f, 1f - distance / config.deafenRange), false, ring: false);
             }
             if (distance < config.trenchDustRange)
                 sounds.Add(new PendingSound { at = Time.time + 0.55f + distance / 45f, kind = Rain, point = point });
@@ -705,7 +705,7 @@ namespace FiveRivers.Combat
                 // right in front of the position: the hardest jolt of the night (still short), the ears gone for
                 // a few seconds, earth thrown over the parapet and the air thick with dust
                 player.AddShake(config.closeShakeDegrees, config.closeShakeSeconds);
-                if (sound != null) sound.Deafen(config.closeDeafenSeconds, 1f, true);
+                if (sound != null) sound.Deafen(config.closeDeafenSeconds, 1f, true, ring: false);
                 RaiseDust(1f);
                 if (effects != null && config.dirtShowerPrefab != null)
                 {
@@ -720,7 +720,7 @@ namespace FiveRivers.Combat
                 player.AddShake(config.shakeDegrees * k * k * 1.6f, config.shakeSeconds * Mathf.Lerp(0.6f, 1f, k));
             }
             if (!close && !inCut && sound != null && distance < config.deafenRange)
-                sound.Deafen(config.deafenSeconds * Mathf.Lerp(0.5f, 1f, 1f - distance / config.deafenRange), Mathf.Lerp(0.45f, 0.9f, 1f - distance / config.deafenRange), false);
+                sound.Deafen(config.deafenSeconds * Mathf.Lerp(0.5f, 1f, 1f - distance / config.deafenRange), Mathf.Lerp(0.45f, 0.9f, 1f - distance / config.deafenRange), false, ring: false);
             // the thrown earth takes a moment to come down, longer the further it has to fly
             if (!inCut && distance < config.trenchDustRange)
                 sounds.Add(new PendingSound { at = Time.time + 0.55f + distance / 45f, kind = Rain, point = point });

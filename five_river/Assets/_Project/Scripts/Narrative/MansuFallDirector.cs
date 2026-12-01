@@ -157,7 +157,7 @@ namespace FiveRivers.Narrative
                 hitDone = true;
                 if (sound != null)
                 {
-                    sound.Deafen(DeafSeconds, DeafAmount);
+                    sound.Deafen(DeafSeconds, DeafAmount, ring: false);
                     sound.Mourn(MournSeconds);
                 }
                 BeginSlow();

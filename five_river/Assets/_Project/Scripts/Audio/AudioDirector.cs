@@ -364,7 +364,9 @@ namespace FiveRivers.Audio
 
         // A close burst: everything goes dull for a moment, then the hearing opens again.
         // dead: a round right in front. The world goes almost silent, the ringing stays, and it comes back slowly.
-        public void Deafen(float seconds, float amount, bool dead = false)
+        // 2026-12-01 (사용자 지시 "이명소리는 플레이어인 내가 맞았을때만 들리게"): ring=false 면 먹먹함만 (근처 낙탄 · 최만수 쓰러짐).
+        // 이명은 플레이어가 맞았을 때(WoundAftermathDirector)만 낸다.
+        public void Deafen(float seconds, float amount, bool dead = false, bool ring = true)
         {
             if (seconds <= 0f || amount <= 0f) return;
             // a weaker burst does not cut a deeper deafness short
@@ -382,10 +384,11 @@ namespace FiveRivers.Audio
             deafUntil = Time.unscaledTime + seconds;
             earMuffle.enabled = true;
             earMuffle.cutoffFrequency = deafFrom;
-            var ring = library.Find("SFX_Ear_Ring");
-            var clip = ring != null ? Pick(ring) : null;
+            if (!ring) return;
+            var ringEntry = library.Find("SFX_Ear_Ring");
+            var clip = ringEntry != null ? Pick(ringEntry) : null;
             if (clip == null) return;
-            ringLevel = BusVolume(ring.bus) * ring.volume * Mathf.Clamp01(amount) * (dead ? 1.6f : 1f);
+            ringLevel = BusVolume(ringEntry.bus) * ringEntry.volume * Mathf.Clamp01(amount) * (dead ? 1.6f : 1f);
             earRing.clip = clip;
             earRing.loop = false;
             earRing.spatialBlend = 0f;
@@ -498,6 +501,8 @@ namespace FiveRivers.Audio
             var clip = Pick(e);
             if (clip == null) return;
             var source = targetSource != null ? targetSource : FreeSource();
+            // 2026-12-01: 씬이 내려갈 때(플레이 종료) 다른 오브젝트의 OnDestroy 가 소리를 부르면 소리 상자가 이미 지워져 있다 → 조용히 넘긴다
+            if (source == null) return;
             if (targetSource == null)
             {
                 poolEntries[source] = e;
@@ -522,9 +527,16 @@ namespace FiveRivers.Audio
 
         AudioSource FreeSource()
         {
+            AudioSource alive = null;
             foreach (var s in pool)
+            {
+                if (s == null) continue;   // destroyed while the scene unloads
                 if (!s.isPlaying) return s;
-            return pool[Random.Range(0, pool.Count)];
+                alive = s;
+            }
+            if (alive == null) return null;
+            var pick = pool[Random.Range(0, pool.Count)];
+            return pick != null ? pick : alive;
         }
 
         void SetLoop(AudioSource source, string id, bool loop = true)
