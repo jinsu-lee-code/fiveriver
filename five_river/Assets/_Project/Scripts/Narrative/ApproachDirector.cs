@@ -17,6 +17,7 @@ namespace FiveRivers.Narrative
         public static bool Enabled = true;
         public static bool Active { get; private set; }
         public static float EndedAt { get; private set; } = -1f;   // 이번 회차에 오프닝이 끝난 시각 (없었으면 -1)
+        public static Vector3? PlayerStart { get; private set; }     // 이번 회차 오프닝에서 플레이어를 세운 출발점 (점검 모드가 읽는다, 없으면 null)
 
         public static int Recruits = 3;
         // 2026-11-30 빌드 플레이: 플레이어(3.2 m/s)가 행렬(1.1 m/s)을 금방 앞질러 "함께 올라간다"가 안 보였다 → 행렬과 걷는 동안
@@ -99,6 +100,7 @@ namespace FiveRivers.Narrative
             if (t.Reason == TransitionReason.RunStart || t.To == FlowSection.Title) { Finish(false); EndedAt = -1f; }
             if (t.To == FlowSection.Tutorial && t.Reason == TransitionReason.RunStart)
             {
+                PlayerStart = null;
                 var flow = director.Flow;
                 if (Enabled && flow.IsExpanded && points != null && points.reinforcementsStart != null
                     && points.reinforcementsEnd != null && player != null && text != null)
@@ -127,6 +129,7 @@ namespace FiveRivers.Narrative
             var body = player.GetComponent<CharacterController>();
             if (body != null) body.enabled = false;
             player.transform.SetPositionAndRotation(start, Quaternion.LookRotation(along));
+            PlayerStart = start;
             if (body != null) body.enabled = true;
             player.LookToward(entry + Vector3.up * 1.2f, 360f);
 
