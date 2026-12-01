@@ -76,7 +76,7 @@ namespace FiveRivers.Narrative
         // One stretch: show the objective and the next marker until done(). Flares go up while he is outside the trench.
         // alerted (돌아오는 길, 2026-12-01 사용자 지시 "탄가지고 참호로 돌아올때도 z안누르면 총을 맞게끔"): 상자를 챙긴 순간 적이 눈치채
         // 곧바로 조명탄을 올리고, 돌아가는 동안은 일어서 있으면 어둠 속에서도 들킨다 — Z 로 숙여 가야 한다(빛 속에선 숙여도 움직이면 들킴).
-        public static float AlertedFirstFlare = 0.6f, AlertedFlareEvery = 16f;
+        public static float AlertedFirstFlare = 0.6f, AlertedFlareEvery = 24f; // 16 이면 조명탄(약 17초)이 꺼지기 전에 다음이 떠 어둠이 오지 않아 돌아올 수 없었다(12-01 완주 봇에서 7분 멈춤)
         IEnumerator Leg(string goal, System.Func<bool> done, bool alerted, params Vector3[] marks)
         {
             float exposed = 0f, nextFlare = -1f;
