@@ -21,6 +21,10 @@ namespace FiveRivers.Combat
         int spawnedCount;
         // 지금 나는 적 총구 섬광이 기관단총수의 것인가 — AudioDirector 가 같은 호출 안에서 읽어 연사 소리를 고른다
         public static bool SmgMuzzle { get; private set; }
+        // 2026-12-02 (사용자 "파파샤도 소총마냥 쏘고있네"): 방금 낸 연사 소리 속 각 발의 시각(초). AudioDirector 가 같은 호출 안에서 채운다.
+        // 소리를 못 냈으면(재생 간격 제한) 기본 박자 — 분당 약 900발.
+        public static float[] SmgBurst { get; set; }
+        static readonly float[] DefaultBurst = { 0f, 0.07f, 0.14f, 0.21f, 0.28f, 0.35f, 0.42f, 0.49f };
         public void ConfigureSmg(GameObject model) => smgModel = model;
         // 2026-12-01: 플레이어가 일어서 몸을 드러냈다 (엄폐한 적이 곧 일어나 쏜다 — EnemyAgent.UpdateCover)
         public bool PlayerExposed => player != null && !player.Crouched;
@@ -387,14 +391,34 @@ namespace FiveRivers.Combat
 
         public float Illumination => flares != null ? flares.Illumination : 0f;
 
+
         // 감시병의 총구 섬광 한 번 (기관단총 연사 소리와 함께) — 판정 · 피해는 없다
         public void SentryFlash(EnemyAgent e)
         {
             if (e == null || !e.Alive) return;
             e.SentryFire();
-            SmgMuzzle = true;
-            effects.Spawn(EffectKind.EnemyMuzzle, e.MuzzlePosition, Quaternion.identity);
+            MuzzleFlash(e, e.MuzzlePosition, true);
+        }
+
+        // 총구 섬광 + 소리. 기관단총수는 소리 속 발마다 섬광이 이어진다(EnemyAgent.BeginBurst → SmgRound).
+        void MuzzleFlash(EnemyAgent e, Vector3 muzzle, bool smg)
+        {
+            SmgMuzzle = smg;
+            SmgBurst = null;
+            effects.Spawn(EffectKind.EnemyMuzzle, muzzle, Quaternion.identity);
             SmgMuzzle = false;
+            if (smg) e.BeginBurst(SmgBurst ?? DefaultBurst);   // smg 는 e 가 있을 때만 참
+        }
+
+        // 점사의 둘째 발부터: 섬광만(소리는 첫 발에 낸 연사 소리에 들어 있다). 플레이어를 겨눈 점사면 가끔 곁의 흙이 튄다.
+        public void SmgRound(EnemyAgent e)
+        {
+            effects.SpawnVisual(EffectKind.EnemyMuzzle, e.MuzzlePosition, Quaternion.identity);
+            if (e.Sentry || !aim.Holds(e) || Random.value > 0.35f) return;
+            var miss = PlayerEye + new Vector3(Random.Range(-2.5f, 2.5f), Random.Range(-1.4f, -0.4f), Random.Range(0.5f, 3f));
+            if (Physics.Linecast(e.MuzzlePosition, miss, out var dirt, FiveRivers.Core.WorldQuery.All, QueryTriggerInteraction.Ignore)
+                && dirt.collider.GetComponentInParent<PlayerHealth>() == null)
+                effects.Spawn(EffectKind.ImpactDirt, dirt.point, Quaternion.LookRotation(dirt.normal));
         }
 
         public void Despawn(EnemyAgent e)
@@ -525,9 +549,7 @@ namespace FiveRivers.Combat
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             DebugEnemyShots++;
 #endif
-            SmgMuzzle = e != null && e.Smg;
-            effects.Spawn(EffectKind.EnemyMuzzle, muzzle, Quaternion.identity);
-            SmgMuzzle = false;
+            MuzzleFlash(e, muzzle, e != null && e.Smg);
             EnemyFired?.Invoke(muzzle);
             if (aim.Max != EnemyDensity.Unlimited && (!MayAimAtPlayer(e) || !aim.TryTake(e)))
             {
@@ -542,7 +564,7 @@ namespace FiveRivers.Combat
 
             bool clear = !Physics.Linecast(muzzle, eye, out var hit, FiveRivers.Core.WorldQuery.All, QueryTriggerInteraction.Ignore)
                          || hit.collider.GetComponentInParent<PlayerHealth>() != null;
-            float accuracy = Mathf.Lerp(config.accuracyDark, config.accuracyLit, flares.Illumination) * director.EnemyAccuracyScale;
+            float accuracy = Mathf.Lerp(config.accuracyDark, config.accuracyLit, Illumination) * director.EnemyAccuracyScale;
             if (player.Crouched) accuracy *= config.crouchedFactor;
             else accuracy = Mathf.Min(0.9f, accuracy * config.exposedAccuracyScale);   // 2026-12-01: 일어선 사람은 맞히기 쉽다
             if (e != null && e.Advancing) accuracy *= config.advanceAccuracyScale;      // 달리다 멈춰 쏜 한 발

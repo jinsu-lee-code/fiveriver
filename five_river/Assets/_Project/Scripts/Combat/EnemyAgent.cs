@@ -303,7 +303,7 @@ namespace FiveRivers.Combat
                         bladeNeck.rotation = Quaternion.AngleAxis(-3f, transform.right) * bladeNeck.rotation;
             }
             // muzzle flash and shot origin follow the barrel end
-            if (muzzle != null) muzzle.SetPositionAndRotation(rifle.TransformPoint(rifleCentreLocal + Vector3.forward * MuzzleAhead), rotation);
+            if (muzzle != null) muzzle.SetPositionAndRotation(rifle.TransformPoint(rifleCentreLocal + Vector3.forward * (Smg ? smgMuzzleAhead : MuzzleAhead)), rotation);
             // support hand under the fore-end, palms onto the wood, fingers closed round it. First only while running;
             // seen close in the flare sequence the aiming clips also left the support hand open and floating under
             // the rifle (2026-11-13), so the hands now always hold it while he is alive.
@@ -517,6 +517,24 @@ namespace FiveRivers.Combat
             standUntil = Time.time + 1.2f;
             if (animator != null) animator.SetTrigger(FireId);
         }
+
+        // 2026-12-02 기관단총 점사: 연사 소리 속 각 발(onsets, 초)에 맞춰 섬광을 잇는다. 끝날 때까지 서 있고, 전진 중이면 멈춰 있다.
+        float[] burst; int burstNext; float burstStart;
+        public void BeginBurst(float[] onsets)
+        {
+            if (onsets == null || onsets.Length < 2) return;
+            burst = onsets; burstNext = 1; burstStart = Time.time;
+            float end = Time.time + onsets[onsets.Length - 1] + 0.25f;
+            standUntil = Mathf.Max(standUntil, end);
+            if (advanceHaltUntil > 0f) advanceHaltUntil = Mathf.Max(advanceHaltUntil, end);
+        }
+
+        void TickBurst()
+        {
+            if (burst == null) return;
+            for (float t = Time.time - burstStart; burstNext < burst.Length && t >= burst[burstNext]; burstNext++) owner.SmgRound(this);
+            if (burstNext >= burst.Length) burst = null;
+        }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         public string DebugState => state.ToString();   // 점검용: 전진 · 엄폐 · 후퇴
 #endif
@@ -528,8 +546,21 @@ namespace FiveRivers.Combat
             smg.name = "SMG_PPSh41";
             smg.transform.localPosition = Vector3.zero; smg.transform.localRotation = Quaternion.identity; smg.transform.localScale = Vector3.one;
             foreach (var c in smg.GetComponentsInChildren<Collider>(true)) Destroy(c);
+            // 2026-12-02: 섬광은 PPSh 총열 끝에서 (모신나강 총구 자리는 PPSh 보다 한 뼘 넘게 앞 허공이었다) — 모델 앞 끝까지의 거리
+            float front = float.MinValue;
+            foreach (var mf in smg.GetComponentsInChildren<MeshFilter>())
+            {
+                var b = mf.sharedMesh != null ? mf.sharedMesh.bounds : default;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i & 4) / 2 - 1));
+                    front = Mathf.Max(front, rifle.InverseTransformPoint(mf.transform.TransformPoint(corner)).z);
+                }
+            }
+            if (front > float.MinValue) smgMuzzleAhead = front - rifleCentreLocal.z;
             Smg = true;
         }
+        float smgMuzzleAhead = MuzzleAhead;
 
         public void Init(EnemyDirector director, WaveConfig waveConfig, Transform cover)
         {
@@ -576,6 +607,7 @@ namespace FiveRivers.Combat
                 return;
             }
 
+            TickBurst();
             switch (state)
             {
                 case State.Advance:
@@ -635,7 +667,7 @@ namespace FiveRivers.Combat
             {
                 shotPending = false;
                 Shoot();
-                standUntil = Time.time + stayUpAfterShot;
+                standUntil = Mathf.Max(standUntil, Time.time + stayUpAfterShot);   // 점사면 끝날 때까지
                 nextShot = Time.time + Random.Range(config.fireIntervalMin, config.fireIntervalMax);
             }
             if (!shotPending && Standing && Time.time >= standUntil) Standing = false;

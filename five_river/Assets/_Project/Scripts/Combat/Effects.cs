@@ -58,6 +58,12 @@ namespace FiveRivers.Combat
         {
             Spawned?.Invoke(kind, position);
             SpawnedAt?.Invoke(kind, position, rotation);
+            return SpawnVisual(kind, position, rotation);
+        }
+
+        // 모습만 (소리 · 탄흔 알림 없음) — 기관단총 점사의 둘째 발부터 (2026-12-02)
+        public GameObject SpawnVisual(EffectKind kind, Vector3 position, Quaternion rotation)
+        {
             // The muzzle flashes share a visual prefab but emit distinct audio events.
             var visualKind = kind == EffectKind.TankMuzzle ? EffectKind.EnemyMuzzle : kind;
             foreach (var e in entries)

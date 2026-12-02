@@ -234,8 +234,44 @@ namespace FiveRivers.Audio
                 case EffectKind.TankHitExplosion: PlayAt("SFX_Rocket_HitSide", position); break;
                 case EffectKind.TankRicochet: PlayAt("SFX_Tank_Ricochet", position); break;
                 case EffectKind.TankMuzzle: PlayAt("SFX_Tank_Cannon", position); break;
-                case EffectKind.EnemyMuzzle: PlayAt(EnemyDirector.SmgMuzzle ? "SFX_Enemy_SMG" : "SFX_Enemy_RifleFire", position); break;   // 2026-12-01 기관단총수는 연사
+                case EffectKind.EnemyMuzzle:
+                    if (!EnemyDirector.SmgMuzzle) { PlayAt("SFX_Enemy_RifleFire", position); break; }
+                    // 2026-12-01 기관단총수는 연사. 12-02: 이 소리 속 발 위치를 알려 섬광이 발마다 맞춰 나게 한다
+                    var smg = Play("SFX_Enemy_SMG", position);
+                    if (smg != null) EnemyDirector.SmgBurst = Onsets(smg.clip, smg.pitch);
+                    break;
             }
+        }
+
+        // 연사 소리 속 각 발의 시각(초): 5 ms 마다 최댓값을 재어, 최고치의 45% 를 넘으며 갑자기 커지는 곳(40 ms 이상 떨어짐). 파일마다 한 번만 잰다.
+        readonly Dictionary<AudioClip, float[]> onsetCache = new Dictionary<AudioClip, float[]>();
+        float[] Onsets(AudioClip clip, float pitch)
+        {
+            if (!onsetCache.TryGetValue(clip, out var at))
+            {
+                var data = new float[clip.samples * clip.channels];
+                var list = new List<float>();
+                if (clip.GetData(data, 0))
+                {
+                    int step = clip.frequency / 200, n = clip.samples / step;
+                    var env = new float[n];
+                    float max = 0f;
+                    for (int k = 0; k < n; k++)
+                    {
+                        for (int j = k * step; j < (k + 1) * step; j++) env[k] = Mathf.Max(env[k], Mathf.Abs(data[j * clip.channels]));
+                        max = Mathf.Max(max, env[k]);
+                    }
+                    for (int k = 1; k < n; k++)
+                        if (env[k] > max * 0.45f && env[k] > env[k - 1] * 1.6f && (list.Count == 0 || k * 0.005f - list[list.Count - 1] > 0.04f))
+                            list.Add(k * 0.005f);
+                }
+                at = onsetCache[clip] = list.ToArray();
+            }
+            if (at.Length == 0) return null;
+            // 첫 발은 지금(소리 시작과 함께 낸 섬광), 나머지는 그 뒤 — 재생 빠르기(pitch)만큼 당겨지거나 늦춰진다
+            var r = new float[at.Length];
+            for (int i = 0; i < at.Length; i++) r[i] = (at[i] - at[0]) / pitch;
+            return r;
         }
 
         void Update()
@@ -494,15 +530,15 @@ namespace FiveRivers.Audio
 
         readonly Dictionary<AudioSource, float> poolGain = new Dictionary<AudioSource, float>();
 
-        void Play(string id, Vector3? position, bool forceSpatial = false, AudioSource targetSource = null, float gain = 1f)
+        AudioSource Play(string id, Vector3? position, bool forceSpatial = false, AudioSource targetSource = null, float gain = 1f)
         {
             var e = library.Find(id);
-            if (e == null || !Ready(e)) return;
+            if (e == null || !Ready(e)) return null;
             var clip = Pick(e);
-            if (clip == null) return;
+            if (clip == null) return null;
             var source = targetSource != null ? targetSource : FreeSource();
             // 2026-12-01: 씬이 내려갈 때(플레이 종료) 다른 오브젝트의 OnDestroy 가 소리를 부르면 소리 상자가 이미 지워져 있다 → 조용히 넘긴다
-            if (source == null) return;
+            if (source == null) return null;
             if (targetSource == null)
             {
                 poolEntries[source] = e;
@@ -523,6 +559,7 @@ namespace FiveRivers.Audio
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (LogPlays) PlayLog.Add(new Played { time = Time.unscaledTime, id = id, volume = source.volume, section = director.Flow.Section });
 #endif
+            return source;
         }
 
         AudioSource FreeSource()
