@@ -699,5 +699,39 @@ namespace FiveRivers.Tests
                 Assert.IsFalse(pausedAfterForced, where);
             }
         }
+    
+        // 2026-12-02 일시정지 메뉴 "체크포인트에서 다시": 실패로 세지 않고 지금 구간의 체크포인트로만, 체크포인트 없는 구간은 안 된다
+        [Test]
+        public void RetryFromMenu_ReturnsToCheckpointWithoutCountingFailure()
+        {
+            config.legacyExhibitMode = false;
+            flow.StartRun();
+            Assert.IsFalse(flow.CanRetryFromMenu);
+            Assert.IsFalse(flow.RetryFromMenu());
+            Assert.AreEqual(0, retries.Count);
+            flow.ReportGoalMet(FlowSection.Tutorial);
+            flow.ReportGoalMet(FlowSection.Scout);
+            Assert.AreEqual(FlowSection.Assault, flow.Section);
+            flow.Tick(30);
+            flow.SetPaused(true);
+            Assert.IsTrue(flow.RetryFromMenu());
+            Assert.AreEqual(FlowCheckpoint.MainAssault, retries.Last());
+            Assert.AreEqual(0, flow.Checkpoints.Failures(FlowCheckpoint.MainAssault));
+            Assert.IsFalse(flow.Paused);
+            Assert.AreEqual(0d, flow.SectionTime);
+            Assert.AreEqual(FlowSection.Assault, flow.Section);
+        }
+
+        // 2026-12-02 이어하기: 회차가 없을 때 새 회차를 열고 저장한 구간으로 바로 간다 (릴리스에서도 동작)
+        [Test]
+        public void ContinueFrom_OpensRunAtSavedSection()
+        {
+            config.legacyExhibitMode = false;
+            flow.ContinueFrom(FlowSection.WestAssault);
+            Assert.IsTrue(flow.IsRunning);
+            Assert.AreEqual(FlowSection.WestAssault, flow.Section);
+            Assert.AreEqual(TransitionReason.DebugJump, log.Last().Reason);
+            Assert.IsTrue(flow.CanRetryFromMenu);
+        }
     }
 }

@@ -75,7 +75,8 @@ namespace FiveRivers.Combat
 
             if (gate.CanLook)
             {
-                var d = Controls.Look.ReadValue<Vector2>() * config.lookSensitivity * (Aiming ? config.aimLookScale : 1f) * LookZoomScale;
+                var d = Controls.Look.ReadValue<Vector2>() * config.lookSensitivity * (Aiming ? config.aimLookScale : 1f) * LookZoomScale * Core.UserGameSettings.Sensitivity;
+                if (Core.UserGameSettings.InvertY) d.y = -d.y;   // 2026-12-02 설정: 마우스 감도 · 상하 반전
                 transform.Rotate(0f, d.x, 0f);
                 pitch = Mathf.Clamp(pitch - d.y, -config.pitchLimit, config.pitchLimit);
                 LookedDegrees += d.magnitude;

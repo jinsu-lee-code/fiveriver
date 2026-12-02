@@ -21,6 +21,12 @@ namespace FiveRivers.UI
 
         TMP_Text soundSetting;
         TMP_Text quitHint;
+        // 2026-12-02 (사용자 지시 "저장 하고 불러올수있게도"): 저장이 있으면 "[C] 이어하기 · 구간" (SaveSlot)
+        TMP_Text continueRow;
+        Core.FlowSection continueFrom;
+        // 2026-12-02 (사용자 지시 "다른게임에 다 있는 기본 설정은 집어넣고"): "[S] 설정" — 일시정지 메뉴의 설정 쪽을 그대로 연다
+        TMP_Text settingsRow;
+        PauseMenu settings;
         bool confirmingQuit;
         IntroCard intro;
         TeaserVideo teaser;
@@ -41,6 +47,14 @@ namespace FiveRivers.UI
             // general release does not show it (the words stay in GameText.operatorHint, the key itself still works)
             operatorHint.gameObject.SetActive(ShowsOperatorHint(director != null && director.Flow != null && director.Flow.IsExpanded));
             soundSetting = GameSoundSetting.AddRowBelow(startPrompt);
+            settingsRow = GameSoundSetting.AddRowBelow(soundSetting);   // 이어하기는 저장이 있을 때만 보여 맨 아래에 둔다
+            settingsRow.name = "Settings";
+            settingsRow.text = $"{UiStyle.Key("S")} {text.settingsLabel}";
+            continueRow = GameSoundSetting.AddRowBelow(settingsRow);
+            continueRow.name = "ContinueSave";
+            continueRow.textWrappingMode = TextWrappingModes.NoWrap;
+            continueRow.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 620f);
+            settings = FindFirstObjectByType<PauseMenu>();
             AddTagline();
             AddQuitHint();
             var canvas = GetComponentInParent<Canvas>();
@@ -130,6 +144,16 @@ namespace FiveRivers.UI
         FiveRivers.Combat.PlayerController titlePlayer;
         LevelPoints titlePoints;
 
+        // 저장한 구간 시작부터. 시작 화면에서 돌려 둔 시점(하늘 쪽)이 남지 않게 들판 쪽 정면 수평으로 (사진, 12-02)
+        void Continue()
+        {
+            director.Flow.ContinueFrom(continueFrom);
+            if (titlePlayer == null) titlePlayer = FindFirstObjectByType<FiveRivers.Combat.PlayerController>();
+            if (titlePoints == null) titlePoints = FindFirstObjectByType<LevelPoints>();
+            if (titlePlayer != null && titlePoints != null && titlePoints.playerSpawn != null)
+                titlePlayer.LookToward(titlePlayer.transform.position + Vector3.up * 1.5f + titlePoints.playerSpawn.forward * 20f, 360f);
+        }
+
         void FaceTitleView()
         {
             if (titlePlayer == null) titlePlayer = FindFirstObjectByType<FiveRivers.Combat.PlayerController>();
@@ -147,9 +171,10 @@ namespace FiveRivers.UI
             if (isTitle && Time.unscaledTime - shownAt < 1f) FaceTitleView();
             wasTitle = isTitle;
 
-            group.alpha = Mathf.MoveTowards(group.alpha, isTitle ? 1f : 0f, Time.unscaledDeltaTime * 2f);
+            group.alpha = Mathf.MoveTowards(group.alpha, isTitle && !(settings != null && settings.IsOpen) ? 1f : 0f, Time.unscaledDeltaTime * (isTitle ? 6f : 2f));   // 설정이 열리면 시작 화면 글자를 감춘다
             group.blocksRaycasts = isTitle;
             if (!isTitle) { SetQuitConfirm(false); return; }
+            if (settings != null && settings.IsOpen) { SetQuitConfirm(false); return; }   // 설정이 입력을 받는다
             if (intro != null && intro.Playing) { SetQuitConfirm(false); return; } // 컷씬이 시작 키를 받는다
             if (teaser != null && teaser.Playing) { SetQuitConfirm(false); return; } // 2026-11-30 티저가 건너뛰기 키를 받는다
             var quitKb = Keyboard.current;
@@ -168,9 +193,20 @@ namespace FiveRivers.UI
             float pulse = 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 2.4f);
             startPrompt.alpha = pulse;
 
+            // 저장은 메뉴에서 새로 생길 수 있으니 시작 화면이 보일 때마다 다시 읽는다
+            bool hasSave = SaveSlot.TryLoad(out continueFrom);
+            if (continueRow.gameObject.activeSelf != hasSave) continueRow.gameObject.SetActive(hasSave);
+            if (hasSave)
+            {
+                var label = $"{UiStyle.Key("C")} {string.Format(text.continueLabel, text.SectionName(continueFrom))}";
+                if (continueRow.text != label) continueRow.text = label;
+            }
+
             if (Time.unscaledTime - shownAt < inputDelay) return;
             var kb = Keyboard.current;
             var mouse = Mouse.current;
+            if (hasSave && kb != null && kb.cKey.wasPressedThisFrame) { Continue(); return; }
+            if (settings != null && kb != null && kb.sKey.wasPressedThisFrame) { settings.OpenSettingsFromTitle(); return; }
             bool start = (kb != null && (kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame))
                          || (mouse != null && mouse.leftButton.wasPressedThisFrame);
             if (!start) return;

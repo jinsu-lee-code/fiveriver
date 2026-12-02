@@ -114,6 +114,36 @@ namespace FiveRivers.Core
             RetryRequested?.Invoke(checkpoint);
         }
 
+        // 2026-12-02 (사용자 지시 "데모 버전으로 … 다시시작 같은 기본 ui"): 일시정지 메뉴의 "체크포인트에서 다시". 죽은 것이 아니므로 실패로 세지 않고
+        // (실패 보조가 켜지지 않게) 지금 구간의 체크포인트로만 되돌린다. 체크포인트가 없는 구간 · 연출 중에는 할 수 없다.
+        public bool CanRetryFromMenu => IsRunning && !CombatLocked && CheckpointState.For(Section) != FlowCheckpoint.None;
+
+        public bool RetryFromMenu()
+        {
+            if (!CanRetryFromMenu) return false;
+            var checkpoint = CheckpointState.For(Section);
+            Paused = false;
+            if (Section == FlowSection.Tank) tankAttemptStart = clock.Elapsed;
+            else sectionStart = clock.Elapsed;
+            RetryRequested?.Invoke(checkpoint);
+            return true;
+        }
+
+        // 2026-12-02 이어하기 (SaveSlot): 새 회차를 열고 저장한 구간 시작으로 바로 간다. 릴리스에서도 동작해야 해서 구간 바로가기(DebugJumpTo,
+        // 개발 전용)와 따로 두되, 같은 이동 이유(DebugJump)를 보내 플레이어 자리 · 조작 학습 끝 · 첫 포격 연출 건너뛰기가 똑같이 일어난다.
+        // 일반판은 시간 상한이 없어 회차 시계는 0부터 잰다.
+        public void ContinueFrom(FlowSection section)
+        {
+            if (section == FlowSection.Title || section == FlowSection.Tutorial) return;
+            if (!IsRunning) StartRun();
+            Paused = false;
+            TutorialTimedOut = false;
+            ForcedTankTriggered = false;
+            ForcedEndingTriggered = false;
+            EndingStarted = false;
+            Enter(section, TransitionReason.DebugJump);
+        }
+
         public void AbortToTitle()
         {
             if (!IsRunning) return;
