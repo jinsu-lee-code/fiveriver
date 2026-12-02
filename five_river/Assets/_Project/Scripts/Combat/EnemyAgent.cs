@@ -43,6 +43,9 @@ namespace FiveRivers.Combat
         // MoveBlend is in seconds: as a share of the state he leaves (CrossFade), 0.2 of the 3.1 s aiming idle took 0.6 s,
         // and he slid off at 3.5 m/s still half in the aim
         const float MoveFrom = 0.15f, StopBelow = 1.0f, MoveBlend = 0.2f;
+        // 2026-12-02 엄폐 도착: 감속 시작 거리(m) · 마지막 걸음 속도(m/s) · 달리기 → 조준 섞기(초) · 자리 잡은 뒤 총을 어깨로 올리기까지(초)
+        public static float BrakeFrom = 2.5f, BrakeSpeed = 1.2f, CoverSettleBlend = 0.45f, CoverSettle = 0.3f;
+        float coverAt = -99f;
         static readonly int WalkStateId = Animator.StringToHash("Walk"), IdleAimStateId = Animator.StringToHash("Idle_Aim");
         float stridePhase; // where in the stride this man's run begins (0-1), his own
         // 2026-11-27 (검수 reveal/s0.6_022_cut: the same beat, the same pose): his own pace in the states that are not fitted
@@ -69,9 +72,10 @@ namespace FiveRivers.Combat
         // crouched run: where the trigger wrist goes from the right shoulder joint (agent axes: right, up, forward).
         // Measured in play 2026-11-15: this rig's arm is only 0.35 m from shoulder to wrist, so the rifle has to lie
         // close in and across the body or neither hand reaches it (the support hand hung in the air above it).
-        public static Vector3 CrouchTriggerHand = new Vector3(0f, -0.27f, 0.08f);
+        // 2026-12-02 (사진: 총이 가슴에서 떨어져 개머리판이 몸 밖으로 나왔다): 손을 가운데 · 뒤로, 총은 더 비스듬히. 이전 (0, -0.27, 0.08) · (-22, -35, 0)
+        public static Vector3 CrouchTriggerHand = new Vector3(-0.05f, -0.27f, 0.05f);
         public static float CrouchTriggerWeight = 0.85f;
-        public static Vector3 CrouchCarryEuler = new Vector3(-22f, -35f, 0f); // port arms: across the body, butt by the right hip, muzzle up and left (2026-11-15)
+        public static Vector3 CrouchCarryEuler = new Vector3(-30f, -50f, 0f); // port arms: across the body, butt by the right hip, muzzle up and left (2026-11-15)
         float crouchTurn, advanceCarry;
 
         [SerializeField] Transform model;
@@ -109,6 +113,7 @@ namespace FiveRivers.Combat
         // model is lowered (or raised) so the lower sole sits on the real ground under it.
         public static bool GroundFeet = true;
         const float GroundRate = 14f, GroundLowest = -0.6f, GroundHighest = 0.25f;
+        public static float FlightAllow = 0.06f, SinkAllow = 0.03f;   // 달리며 두 발이 다 뜬 순간 낮은 쪽 발이 땅 위로 이보다 높이 뜨지 않게 · 착지한 발이 이보다 묻히지 않게 (2026-12-02)
         Transform leftFoot, rightFoot, leftToes, rightToes, leftKnee, rightKnee;
         // the knee joint sits this far above the ground when the knee rests on it (kneeling to aim and fire)
         const float KneeClear = 0.07f;
@@ -240,17 +245,19 @@ namespace FiveRivers.Combat
             // walk of the first steps included; the stoop waits for the crouched run.
             float run = Mathf.SmoothStep(0f, 1f, crouchTurn);
             // 2026-12-01 (AA 검수: 후퇴 때 소총을 어깨 · 얼굴 높이 수평으로 들어 겨누며 뛰는 것처럼 보였다): 후퇴도 돌격처럼 몸 앞에 비스듬히 낮춰 든다
-            advanceCarry = Mathf.MoveTowards(advanceCarry, CrouchCarryOverride && (state == State.Advance || state == State.Retreat) && CrouchAdvance ? 1f : 0f, Time.deltaTime * 4f);
+            advanceCarry = Mathf.MoveTowards(advanceCarry, CrouchCarryOverride && ((state == State.Advance && !Halted) || state == State.Retreat) && CrouchAdvance ? 1f : 0f, Time.deltaTime * 4f);
             float crouchCarry = CrouchCarryOverride ? Mathf.Max(run, Mathf.SmoothStep(0f, 1f, advanceCarry)) : 0f;
             float stride = animator != null ? animator.GetCurrentAnimatorStateInfo(0).normalizedTime * Mathf.PI * 2f : 0f;
             if (handIK != null && crouchCarry > 0f)
             {
                 Stoop(run);
+                LeanBackDownhill(crouchCarry);
                 // the rifle's weight lags the body: the hand sinks a little after each footfall
                 handIK.ReachTrigger(CrouchTriggerHand + Vector3.up * (CrouchHandBob * Mathf.Sin(stride * 2f - 0.6f)), crouchCarry * CrouchTriggerWeight);
             }
             // in cover: turned half right, the rifle in the shoulder (eased in and out; never while a carry is on)
-            shoulderTurn = Mathf.MoveTowards(shoulderTurn, ShoulderAim && state == State.Cover ? 1f : 0f, Time.deltaTime * ShoulderRate);
+            bool shoulderUp = state == State.Cover ? Time.time - coverAt > CoverSettle : Halted && Time.time - advanceHaltAt > 0.1f;   // 자리 잡은 뒤에 (12-02)
+            shoulderTurn = Mathf.MoveTowards(shoulderTurn, ShoulderAim && shoulderUp ? 1f : 0f, Time.deltaTime * ShoulderRate);
             float shoulderW = Mathf.SmoothStep(0f, 1f, shoulderTurn) * (1f - Mathf.Max(RunCarryWeight(), crouchCarry));
             Blade(shoulderW);
             // waiting at the cover: hunched behind it, muzzle down (2026-11-27); up again to fire
@@ -319,13 +326,35 @@ namespace FiveRivers.Combat
         // where he runs.
         public static float CrouchStoop = 12f, CrouchHandBob = 0.012f;
         Transform stoopSpine, stoopNeck;
+        bool StoopBones()
+        {
+            if (animator == null || !animator.isHuman) return false;
+            if (stoopSpine == null) { stoopSpine = animator.GetBoneTransform(HumanBodyBones.Spine); stoopNeck = animator.GetBoneTransform(HumanBodyBones.Neck) ?? animator.GetBoneTransform(HumanBodyBones.Head); }
+            return stoopSpine != null;
+        }
         void Stoop(float weight)
         {
-            if (animator == null || !animator.isHuman || weight <= 0f || CrouchStoop == 0f) return;
-            if (stoopSpine == null) { stoopSpine = animator.GetBoneTransform(HumanBodyBones.Spine); stoopNeck = animator.GetBoneTransform(HumanBodyBones.Neck) ?? animator.GetBoneTransform(HumanBodyBones.Head); }
-            if (stoopSpine == null) return;
+            if (weight <= 0f || CrouchStoop == 0f || !StoopBones()) return;
             stoopSpine.rotation = Quaternion.AngleAxis(CrouchStoop * weight, transform.right) * stoopSpine.rotation;
             if (stoopNeck != null) stoopNeck.rotation = Quaternion.AngleAxis(-CrouchStoop * 0.7f * weight, transform.right) * stoopNeck.rotation;
+        }
+
+        // 2026-12-02 (사진: 내리막에서 평지 질주처럼 상체를 20~30° 숙였다): 달리는 쪽 DownhillLook(m) 앞과 발밑의 땅 높이 차로 내리막을 재서
+        // DownhillFull 기울기에서 상체를 DownhillLean 만큼 뒤로 세운다(고개는 앞을 보게 일부 되돌림).
+        public static float DownhillLook = 1.2f, DownhillFull = 0.35f, DownhillLean = 20f, DownhillRate = 3f;
+        float downhill;
+        void LeanBackDownhill(float weight)
+        {
+            if (weight <= 0f || DownhillLean == 0f || !StoopBones()) return;
+            if (ground == null) ground = Terrain.activeTerrain;
+            var heading = Vector3.ProjectOnPlane(agent.enabled && agent.velocity.sqrMagnitude > 0.25f ? agent.velocity : transform.forward, Vector3.up);
+            float grade = ground != null && heading.sqrMagnitude > 1e-4f   // 내리막이면 +
+                ? (ground.SampleHeight(transform.position) - ground.SampleHeight(transform.position + heading.normalized * DownhillLook)) / DownhillLook : 0f;
+            downhill = Mathf.MoveTowards(downhill, Mathf.Clamp01(grade / DownhillFull), Time.deltaTime * DownhillRate);
+            float lean = DownhillLean * downhill * weight;
+            if (lean <= 0.01f) return;
+            stoopSpine.rotation = Quaternion.AngleAxis(-lean, transform.right) * stoopSpine.rotation;
+            if (stoopNeck != null) stoopNeck.rotation = Quaternion.AngleAxis(lean * 0.4f, transform.right) * stoopNeck.rotation;
         }
 
         // how far into the crouched run he is, eased (drives the stoop and the port-arms carry)
@@ -371,6 +400,13 @@ namespace FiveRivers.Combat
             lastKneel = kneel;
             float target = Mathf.Clamp(groundOffset - lowest, GroundLowest, GroundHighest);
             groundOffset = Mathf.Lerp(groundOffset, target, 1f - Mathf.Exp(-GroundRate * Time.deltaTime));
+            // 2026-12-02 (사진: 돌격 동작의 긴 체공에 두 발이 15~20 cm 떠 있었다 — 위 따라가기가 0.07초 늦어서): 낮은 쪽 발이 FlightAllow 넘게
+            // 뜨면 넘은 만큼 바로 내리고, 그래서 착지한 발이 SinkAllow 넘게 묻히면 바로 올린다
+            if (state != State.Dead)
+            {
+                if (lowest > FlightAllow) groundOffset = Mathf.Min(groundOffset, Mathf.Clamp(groundOffset - (lowest - FlightAllow) * (1f - kneel), GroundLowest, GroundHighest));
+                else if (lowest < -SinkAllow && kneel <= 0f) groundOffset = Mathf.Min(GroundHighest, groundOffset - lowest - SinkAllow);
+            }
             model.localPosition = modelRest + model.parent.InverseTransformVector(Vector3.up * groundOffset);
         }
 
@@ -510,6 +546,9 @@ namespace FiveRivers.Combat
             if (owner != null) owner.ReleaseAim(this);
             Cover = cover;
             state = State.Advance;
+            // 2026-12-02 (사진: 엄폐에서 나오자마자 멈춰 쐈다 — 엄폐 동안 사격 시간이 지나 있었다): 다시 달릴 때 새로 정한다
+            if (config != null) nextAdvanceShot = Time.time + Random.Range(config.advanceFireMin, config.advanceFireMax) * 0.5f;
+            advanceHaltUntil = 0f; advanceShotAt = -1f;
             Standing = true;
             agent.isStopped = false;
             agent.SetDestination(cover.position);
@@ -540,8 +579,14 @@ namespace FiveRivers.Combat
             switch (state)
             {
                 case State.Advance:
-                    if (!agent.pathPending && agent.remainingDistance <= 0.6f) { advanceHaltUntil = 0f; EnterCover(); }
-                    else UpdateAdvanceFire();
+                    if (!agent.pathPending && agent.remainingDistance <= 0.6f) { advanceHaltUntil = 0f; EnterCover(); break; }
+                    UpdateAdvanceFire();
+                    // 2026-12-02 (사진: 엄폐 0.6 m 앞에서 3.4 m/s 로 달리다 0.1초 안에 무릎 쏴로 뚝 바뀌었다): BrakeFrom(m) 앞부터 감속해 마지막 걸음은 BrakeSpeed
+                    if (!agent.pathPending)
+                    {
+                        float full = config.moveSpeed * (owner != null ? owner.SpeedScale() : 1f);
+                        agent.speed = Mathf.Lerp(Mathf.Min(BrakeSpeed, full), full, Mathf.SmoothStep(0f, 1f, (agent.remainingDistance - 0.6f) / (BrakeFrom - 0.6f)));
+                    }
                     break;
                 case State.Cover:
                     UpdateCover();
@@ -557,7 +602,9 @@ namespace FiveRivers.Combat
         void EnterCover()
         {
             state = State.Cover;
+            advanceShotAt = -1f;
             agent.isStopped = true;
+            coverAt = Time.time;
             Standing = false;
             coverUntil = Time.time + Random.Range(config.coverHoldMin, config.coverHoldMax);
             nextShot = Time.time + Random.Range(config.fireIntervalMin, config.fireIntervalMax) * 0.5f;
@@ -611,11 +658,17 @@ namespace FiveRivers.Combat
 
         // 2026-12-01 전진하며 쏨: 실제 공격은 달리기만 하지 않고 멈춰 엄호 사격을 했다. 3~6초마다(플레이어가 서 있으면 더 자주),
         // 90 m 안이면 잠깐 멈춰 한 발 쏘고 다시 달린다. 포격 중 사격 금지는 그대로 지킨다.
-        float nextAdvanceShot = -1f, advanceHaltUntil;
+        float nextAdvanceShot = -1f, advanceHaltUntil, advanceShotAt = -1f, advanceHaltAt = -99f;
+        // 2026-12-02 (사진: 달리는 다리 그대로 허리춤에서 쏘고, 멈춘 동안 다리가 제자리에서 뛰고, 플레이어 쪽으로 한 프레임만 돌았다):
+        // 멈추면 서서 겨누는 동작으로 넘어가(ApplyPose) 매 프레임 플레이어 쪽으로 돌며 총을 어깨에 올리고 AdvanceRaise 초에 쏜다.
+        public static float AdvanceRaise = 0.45f, AdvanceAimBlend = 0.25f;
+        bool Halted => state == State.Advance && advanceHaltUntil > Time.time;
         void UpdateAdvanceFire()
         {
             if (advanceHaltUntil > 0f)
             {
+                FacePlayer();
+                if (advanceShotAt > 0f && Time.time >= advanceShotAt) { advanceShotAt = -1f; if (!owner.HoldFire) Shoot(); }
                 if (Time.time < advanceHaltUntil) return;
                 advanceHaltUntil = 0f;
                 if (agent != null && agent.isOnNavMesh) agent.isStopped = false;
@@ -625,10 +678,12 @@ namespace FiveRivers.Combat
             if (owner == null || owner.HoldFire || Time.time < nextAdvanceShot) return;
             nextAdvanceShot = Time.time + Random.Range(config.advanceFireMin, config.advanceFireMax) * (owner.PlayerExposed ? 0.6f : 1f);
             if (Vector3.Distance(transform.position, owner.PlayerEye) > config.advanceFireRange) return;
-            if (agent != null && agent.isOnNavMesh) agent.isStopped = true;
+            // 몸을 바로 세운다: isStopped 만으로는 감속하며 0.5 m 더 미끄러져 나갔다(사진, 12-02)
+            if (agent != null && agent.isOnNavMesh) { agent.isStopped = true; agent.velocity = Vector3.zero; }
             FacePlayer();
-            Shoot();
-            advanceHaltUntil = Time.time + config.advanceHaltSeconds;
+            advanceHaltAt = Time.time;
+            advanceShotAt = Time.time + AdvanceRaise;
+            advanceHaltUntil = Time.time + AdvanceRaise + config.advanceHaltSeconds;
         }
 
         void Shoot()
@@ -657,22 +712,30 @@ namespace FiveRivers.Combat
                 //    (전환 중에는 숙인 달리기로 넘기지 않았다). 이제 움직이기 시작하면 전환 중이어도 바로 넘긴다.
                 //  - 엄폐에 닿아 속도가 0.1 m/s로 떨어질 때까지 제자리에서 달렸다. 서기 시작하면 바로 조준 자세로 넘긴다.
                 //  - 여럿이 같은 박자 · 같은 자세로 달렸다(복제한 것처럼 보인다). 사람마다 걸음의 시작 위치를 달리한다.
+                bool turning = animator.IsInTransition(0);
+                int next = turning ? animator.GetNextAnimatorStateInfo(0).shortNameHash : 0;
+                bool inRun = current == CrouchRunStateId || current == RunStateId || current == WalkStateId;
                 if (CrouchAdvance)
                 {
-                    bool turning = animator.IsInTransition(0);
-                    int next = turning ? animator.GetNextAnimatorStateInfo(0).shortNameHash : 0;
-                    if (state == State.Advance && speed > MoveFrom && current != CrouchRunStateId && next != CrouchRunStateId)
+                    if (Halted && !turning && inRun)
+                        animator.CrossFadeInFixedTime(IdleAimStateId, AdvanceAimBlend, 0, stridePhase * CoverAimPhaseSeconds);   // 2026-12-02 멈춰 쏘기: 서서 겨눔
+                    else if (state == State.Advance && !Halted && speed > MoveFrom && current != CrouchRunStateId && next != CrouchRunStateId)
                         animator.CrossFadeInFixedTime(CrouchRunStateId, MoveBlend, 0, stridePhase * 0.75f);
                     else if (state == State.Retreat && speed > MoveFrom && current != RunStateId && next != RunStateId)
                         animator.CrossFadeInFixedTime(RunStateId, MoveBlend, 0, stridePhase * 0.7f);
-                    else if (state == State.Cover && speed < StopBelow && !turning && (current == CrouchRunStateId || current == RunStateId || current == WalkStateId))
-                        animator.CrossFadeInFixedTime(Standing ? IdleAimStateId : CrouchAimStateId, MoveBlend, 0, stridePhase * CoverAimPhaseSeconds);
+                    else if (state == State.Cover && speed < StopBelow && !turning && inRun)
+                        animator.CrossFadeInFixedTime(Standing ? IdleAimStateId : CrouchAimStateId, CoverSettleBlend, 0, stridePhase * CoverAimPhaseSeconds);
                 }
                 // 달리기 상태에서만 지면 속도에 재생 속도를 맞춘다 (사격 · 피격 등 다른 동작은 사람마다 ±8 % 다른 박자, 2026-11-27)
                 animator.speed = current == RunStateId ? Mathf.Clamp(speed / runFootSpeed, MinRunAnimSpeed, MaxRunAnimSpeed)
                     : current == CrouchRunStateId ? Mathf.Clamp(speed / crouchFootSpeed, MinCrouchAnimSpeed, MaxCrouchAnimSpeed) : pace;
-                animator.SetBool(CrouchId, state == State.Cover && !Standing);
-                animator.SetBool(AimId, state == State.Cover);
+                // 2026-12-02 (사진): 컨트롤러의 숙임 · 조준 전환(0.05초)이 먼저 걸려 무릎 쏴로 뚝 바뀌었다 → 달리는 동작에서 조준으로 섞기 전에는 그 값을
+                // 켜지 않는다. 빠르기는 섞기에도 걸려 0.25배면 섞기가 1초로 늘어 든 발이 떠 있었다 → 엄폐 도착 0.6배까지, 멈춰 쏘기는 그대로
+                bool aiming = state == State.Cover || Halted;
+                bool holdBools = aiming && inRun && next != CrouchAimStateId && next != IdleAimStateId;
+                if (aiming && inRun) animator.speed = Halted ? pace : Mathf.Clamp(speed / (current == RunStateId ? runFootSpeed : crouchFootSpeed), 0.6f, MaxCrouchAnimSpeed);
+                animator.SetBool(CrouchId, state == State.Cover && !Standing && !holdBools);
+                animator.SetBool(AimId, aiming && !holdBools);
                 animator.SetBool(RetreatId, state == State.Retreat);
                 return;
             }
