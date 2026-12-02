@@ -34,7 +34,7 @@ namespace FiveRivers.Narrative
         public static float LoadedSpeed = 0.55f, EmptySpeed = 0.6f, HurrySpeed = 0.7f; // 2026-12-01 AA 검수: 재생 1.5배 안(빨리 돌린 종종걸음 아니게)
         // 동작에서 디딘 발이 뒤로 가는 속도(크기 1, 2026-11-30 측정): A_Porter_Walk_Loaded · A_Porter_Walk_Empty
         public static readonly float[] WalkFootSpeed = { 0.367f, 0.469f }; // 2026-12-01: 걸음 주기가 고른 새 클립(보폭 한 주기 0.465 · 0.546 m, 분당 95 · 102걸음, 디딘 발 편차 95% ±0.015)으로 바꾸고 FBX 커브로 잰 값. 이전 기록: 240칸 측정 0.32 · 0.35 → 게임과 같은 조건에서 디딘 발이 앞으로 0.16 m/s 밀림(1.25배), 0.24 로는 뒤로 0.21(1.53배) → 0.27 로는 뒤로 0.17(1.36배) — 동작 안 걸음 속도가 고르지 않아(5초 한 판) 한 배율로 0 이 안 된다, 가운데 1.29배(0.285 · 0.305). 동작을 다시 만드는 게 근본
-        public static float StartBehind = 11f, KneelSeconds = 4f;
+        public static float StartBehind = 11f, KneelSeconds = 4f, StartGap = 2.2f;   // StartGap: 두 번째 지게꾼이 늦게 닿는 초 (뒤에서 출발해 맞춘다)
         // 2026-11-29 (컷신 화면 확인): VARCO 몸 · 동작은 얼굴이 뿌리의 -X 쪽을 본다. 뿌리를 걷는 방향으로 돌리면 게처럼 옆으로 걷고,
         // 등 뒤에 붙인 지게가 옆구리에서 수평으로 뻗어 보였다(정면 3 m 카메라로 확인). 모델을 이만큼(Y축) 돌린 자식으로 둔다.
         public static float ModelYaw = 90f;
@@ -147,9 +147,12 @@ namespace FiveRivers.Narrative
                 float side = i == 0 ? -0.9f : 0.9f;
                 var p = new Porter
                 {
-                    start = Ground(BehindPoint(crates[i], StartBehind + i * 3f, side * 3f)),
+                    // 2026-12-02 (지게꾼 발 측정): 두 번째 지게꾼이 2.2초 서서 기다리는 동안에도 걷기 동작이 최소 빠르기(0.25배)로 돌아
+                    // 제자리에서 발이 0.58 m/s 로 미끄러졌다(출발 대기 제자리걸음) → 기다리지 않고, 기다릴 거리(2.2초 × 짐 진 걸음)만큼
+                    // 더 뒤에서 바로 걷기 시작한다. 도착 간격은 그대로.
+                    start = Ground(BehindPoint(crates[i], StartBehind + i * 3f + i * StartGap * LoadedSpeed, side * 3f)),
                     drop = Ground(BehindPoint(crates[i], 1.9f, side)),
-                    delay = i * 2.2f,
+                    delay = 0f,
                 };
                 p.leave = Ground(BehindPoint(crates[i], StartBehind + 6f, side * 4f));
                 p.go = new GameObject("Porter_" + (i + 1));
@@ -340,7 +343,9 @@ void PlaceJige(Porter p)
                 if (p.go == null) { porters.RemoveAt(i); continue; }
                 // 섞기 (0.3초). 쪼그려 앉았다 일어설 때는 StandUpSeconds 에 걸쳐 (0.3초면 0.5초 만에 골반이 35 cm 솟았다, 2026-12-01)
                 bool standingUp = p.state == State.WalkOut && now - p.stateAt < StandUpSeconds;
-                float blend = standingUp ? StandUpSeconds : 0.3f;
+                // 2026-12-02 (지게꾼 발 측정): 꿇을 때도 0.3초에 섞어 두 발이 걷는 자리에서 꿇는 자리로 1.6~1.8 m/s 로 튀었다 → KneelDownSeconds
+                bool kneelingDown = p.state == State.Kneel && now - p.stateAt < KneelDownSeconds;
+                float blend = standingUp ? StandUpSeconds : kneelingDown ? KneelDownSeconds : 0.3f;
                 for (int k = 0; k < 3; k++)
                 {
                     float w = p.mixer.GetInputWeight(k);
@@ -403,7 +408,7 @@ void PlaceJige(Porter p)
             var to = target - t.position; to.y = 0f;
             if (to.magnitude < 0.15f) return true;
             var dir = to.normalized;
-            t.rotation = Quaternion.RotateTowards(t.rotation, Quaternion.LookRotation(dir), 140f * Time.deltaTime);
+            t.rotation = Quaternion.RotateTowards(t.rotation, Quaternion.LookRotation(dir), Mathf.Lerp(TurnInPlace, TurnWalking, p.advance) * Time.deltaTime);
             // 2026-12-01 재검수 "방향을 바꿀 때 두 발이 미끄러짐": 목표 쪽으로 곧장 옆걸음치던 것을, 몸이 향한 쪽으로만, 덜 돈 만큼만 나아간다
             var facing = t.forward; facing.y = 0f; facing.Normalize();
             p.advance = Mathf.Clamp01(Mathf.InverseLerp(70f, 10f, Vector3.Angle(facing, dir)));
@@ -417,7 +422,10 @@ void PlaceJige(Porter p)
         // 0.5초에 걸쳐 등에서 0.15 m 뒤로 미끄러지며 15° 젖혀졌다. 이제: 쪼그려 앉으면 지게 다리가 땅에 닿아 있고(PlaceJige 가 받쳐 올림),
         // 내려놓는 순간 지게는 그 자리 그대로 남는다. 사람은 멜빵을 쥔 손을 어깨 위로 올려 벗고 팔을 빼(SlipStraps, StrapSlipSeconds),
         // 일어나 등을 뗀 뒤(TipAfter) 지게가 다리 밑을 축으로 작대기 쪽(DropLean)으로 기울어 선다 — 쓰러지듯 점점 빨리(TipSeconds).
-        public static float StrapSlipSeconds = 1.0f, TipSeconds = .45f, StandUpSeconds = 1.0f, PlantRelease = .3f;
+        public static float StrapSlipSeconds = 1.0f, TipSeconds = .45f, StandUpSeconds = 1.0f, PlantRelease = .3f, KneelDownSeconds = 0.8f;
+        // 2026-12-02 (지게꾼 발 측정 "짐을 내리고 돌아설 때 2 m/s"): 몸은 거의 서 있는데 초당 140°로 제자리에서 돌아 디딘 발이 땅을 쓸었다 →
+        // 덜 나아갈수록(advance 0) TurnInPlace 로 천천히, 방향이 맞아 걸어 나갈수록 TurnWalking 으로
+        public static float TurnInPlace = 60f, TurnWalking = 140f;
         public static float TipAfter => KneelSeconds * 0.4f + StandUpSeconds * 0.5f;
 void DropLoad(Porter p)
         {
