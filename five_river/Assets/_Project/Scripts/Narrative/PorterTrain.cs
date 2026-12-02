@@ -365,7 +365,9 @@ void PlaceJige(Porter p)
                         break;
                     case State.Kneel:
                         if (now - p.stateAt > KneelSeconds * 0.6f && p.jige != null) DropLoad(p);
-                        if (now - p.stateAt > KneelSeconds) { p.state = State.WalkOut; p.speed = EmptySpeed; Play(p, 1); p.plantWanted = true; p.planted = false; }
+                        // 2026-12-02 (사진으로 확인): stateAt 을 새로 정하지 않아 "일어선 지 StandUpSeconds 안"이 늘 꿇기 시작(4초 전) 기준이었다 →
+                        // 1초에 걸쳐 일어서기 · 일어서는 동안 발 붙이기(PlantFeet)가 한 번도 작동하지 않고 0.3초 만에 벌떡 일어섰다
+                        if (now - p.stateAt > KneelSeconds) { p.state = State.WalkOut; p.stateAt = now; p.speed = EmptySpeed; Play(p, 1); p.plantWanted = true; p.planted = false; }
                         break;
                     case State.WalkOut:
                         if (standingUp) break;   // 다 일어선 뒤에 걷는다
