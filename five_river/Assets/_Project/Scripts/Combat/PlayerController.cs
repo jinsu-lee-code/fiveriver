@@ -98,19 +98,18 @@ namespace FiveRivers.Combat
             if (body.isGrounded && verticalSpeed < 0f) verticalSpeed = -1f;
             verticalSpeed -= config.gravity * dt;
             var before = transform.position;
-            var movement = (planar + Vector3.up * verticalSpeed) * dt;
-            // 플레이어의 정면 통과만 제한한다. 탄환/로켓/적의 물리 충돌은 바꾸지 않는다.
-            if (restrictFrontLine && movement.z > 0f && before.z <= frontLineZ && before.z + movement.z > frontLineZ)
-            {
-                float t = (frontLineZ - before.z) / movement.z;
-                float crossingX = before.x + movement.x * t;
-                // 2026-11-30 (실제 플레이: 전차 자리에서 출구 표시로 비스듬히 가면 x≈21 에서 약 20초 막힘): 통과 구간을
-                // 전차 자리(둔덕, 출구 x-6) 쪽으로 넓힌다. 오른쪽은 그대로 +4.
-                bool inHillExit = hillExitX.HasValue && crossingX >= hillExitX.Value - HillExitWest && crossingX <= hillExitX.Value + 4f;
-                if (!inHillExit && (!allowSidePassage || (crossingX >= frontLineX.x && crossingX <= frontLineX.y)))
-                    movement.z = frontLineZ - before.z;
-            }
+            var movement = ClampFrontLine(before, (planar + Vector3.up * verticalSpeed) * dt);
             body.Move(movement);
+            // 2026-12-02 (사용자 "참호끝은 확인하고" → 재현: 전차 자리에서 출구 표시로 비스듬히 걸으면 x≈21 참호 앞벽에 박혀 멈춤):
+            // 오를 수 없는 가파른 흙벽(약 60°)에 비스듬히 부딪히면 CharacterController 가 벽을 따라 미끄러지지 않고 선다.
+            // 그 프레임에 거의 못 움직였으면, 가려던 걸음에서 벽을 따라가는 성분만 다시 민다.
+            var want = new Vector3(movement.x, 0f, movement.z);
+            var got = transform.position - before; got.y = 0f;
+            if (steepFrame == Time.frameCount && got.sqrMagnitude < want.sqrMagnitude * 0.25f)
+            {
+                var n = new Vector3(steepNormal.x, 0f, steepNormal.z).normalized;
+                body.Move(ClampFrontLine(transform.position, want - got - Vector3.Dot(want - got, n) * n));
+            }
             var moved = transform.position - before;
             moved.y = 0f;
             MovedDistance += moved.magnitude;
@@ -119,6 +118,28 @@ namespace FiveRivers.Combat
             float targetEye = Crouched ? config.crouchEyeHeight : config.standEyeHeight;
             eye = Mathf.MoveTowards(eye, targetEye, config.stanceChangeSpeed * dt);
             ApplyEye();
+        }
+
+        // 플레이어의 정면 통과만 제한한다. 탄환/로켓/적의 물리 충돌은 바꾸지 않는다.
+        Vector3 ClampFrontLine(Vector3 from, Vector3 movement)
+        {
+            if (restrictFrontLine && movement.z > 0f && from.z <= frontLineZ && from.z + movement.z > frontLineZ)
+            {
+                float crossingX = from.x + movement.x * (frontLineZ - from.z) / movement.z;
+                // 2026-11-30 (실제 플레이: 전차 자리에서 출구 표시로 비스듬히 가면 x≈21 에서 약 20초 막힘): 통과 구간을
+                // 전차 자리(둔덕, 출구 x-6) 쪽으로 넓힌다. 오른쪽은 그대로 +4.
+                bool inHillExit = hillExitX.HasValue && crossingX >= hillExitX.Value - HillExitWest && crossingX <= hillExitX.Value + 4f;
+                if (!inHillExit && (!allowSidePassage || (crossingX >= frontLineX.x && crossingX <= frontLineX.y)))
+                    movement.z = frontLineZ - from.z;
+            }
+            return movement;
+        }
+
+        // 이번 프레임에 부딪힌 오를 수 없는 벽 (바닥 · 천장 제외)
+        Vector3 steepNormal; int steepFrame = -1;
+        void OnControllerColliderHit(ControllerColliderHit hit)
+        {
+            if (hit.normal.y > -0.2f && hit.normal.y < Mathf.Cos(body.slopeLimit * Mathf.Deg2Rad)) { steepNormal = hit.normal; steepFrame = Time.frameCount; }
         }
 
         void ApplyEye()
