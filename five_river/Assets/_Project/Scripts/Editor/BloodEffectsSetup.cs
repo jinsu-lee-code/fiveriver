@@ -156,7 +156,8 @@ namespace FiveRivers.EditorTools
             var drag = ps.limitVelocityOverLifetime; drag.enabled = true; drag.drag = 1.2f; drag.limit = 30f;
             var r = ps.GetComponent<ParticleSystemRenderer>();
             r.sharedMaterial = mat; r.normalDirection = 0f;
-            r.renderMode = ParticleSystemRenderMode.Stretch; r.velocityScale = 0.03f; r.lengthScale = 1.4f; r.cameraVelocityScale = 0f;   // 0.045 는 가까이서 칼날처럼 길었다(최만수 컷신)
+            // 0.045 → 0.03 도 가까이서 칼날처럼 길었다(최만수 컷신, 12-02 완주 사진: 등 뒤로 15~20 cm 빨간 줄 수십 개가 부채꼴) → 짧은 방울로
+            r.renderMode = ParticleSystemRenderMode.Stretch; r.velocityScale = 0.018f; r.lengthScale = 1.25f; r.cameraVelocityScale = 0f;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
         }
 

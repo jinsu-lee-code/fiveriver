@@ -56,16 +56,20 @@ namespace FiveRivers.Combat
             var spray = effects.Spawn(EffectKind.BloodSpray, point, Quaternion.LookRotation(direction));
             // 2026-12-01 저녁 (사용자 지시 "피튀는거 보이는거 총맞는순간에 우리팀하고 적군모두 보이게"): 적 · 아군은 대개 50~100 m 밖이라
             // 같은 크기로는 화면에서 몇 픽셀이었다. 25 m 밖부터 거리에 비례해 키운다(최대 2.5배, 파티클은 계층 크기를 따른다).
+            // 2026-12-02 (완주 사진: 최만수 컷신에서 등 뒤로 칼날 같은 긴 줄): 플레이어 카메라만 보고 키워서, 컷신 카메라가 코앞에 있어도
+            // 멀리 선 플레이어 기준으로 커졌다 → 지금 그리고 있는 카메라 가운데 가장 가까운 것 기준
             if (spray != null)
-            {
-                if (viewer == null) viewer = Camera.main;
-                float distance = viewer != null ? Vector3.Distance(viewer.transform.position, point) : 0f;
-                spray.transform.localScale = Vector3.one * Mathf.Clamp(distance / BloodNearDistance, 1f, BloodFarScale);
-            }
+                spray.transform.localScale = Vector3.one * Mathf.Clamp(NearestViewer(point) / BloodNearDistance, 1f, BloodFarScale);
         }
 
         public static float BloodNearDistance = 25f, BloodFarScale = 2.5f;
-        Camera viewer;
+
+        static float NearestViewer(Vector3 point)
+        {
+            float best = float.MaxValue;
+            foreach (var c in Camera.allCameras) best = Mathf.Min(best, Vector3.Distance(c.transform.position, point));
+            return best == float.MaxValue ? 0f : best;
+        }
 
         static readonly RaycastHit[] spatterHits = new RaycastHit[8];
         static bool IsBody(Collider c) => c.GetComponentInParent<IDamageable>() != null || c.GetComponentInParent<Animator>() != null
