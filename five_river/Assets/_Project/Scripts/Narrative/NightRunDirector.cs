@@ -55,6 +55,9 @@ namespace FiveRivers.Narrative
             crate = MakeCrate();
             PostSentries();
             subtitles.Say(text.nightRunOrder);
+            // 2026-12-02 (완주 기록: 지시 대사 5초 동안 목표 · 표시가 비어 어디로 갈지 몰랐다): 대사와 함께 첫 목표와 출구 표시를 띄운다
+            objective.Show(text.nightRunGo);
+            ObjectiveMarker.Set(Ground(Exit) + Vector3.up * 0.6f);
             yield return new WaitForSeconds(text.nightRunOrder.duration);
             subtitles.Say(text.nightRunHow);
             // 0 나가기 → 1 상자 챙기기 → 2 돌아오기. 쓰러지면 0 부터.
