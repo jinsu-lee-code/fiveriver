@@ -159,6 +159,12 @@ namespace FiveRivers.Combat
                     ClearAll();
                     checkpointBegan.Clear();
                     break;
+                // 임무 2: 구간마다 다른 곳 · 다른 날. 지난 구간의 적 · 쓰러진 몸은 치우고, 새 적은 Mission2Director 가 세운다
+                case FlowSection s when s.IsMission2():
+                    plan = null;
+                    scoutsActive = false;
+                    ClearAll();
+                    break;
                 default:
                     plan = null;
                     scoutsActive = false;
@@ -389,8 +395,12 @@ namespace FiveRivers.Combat
             return list;
         }
 
-        public float Illumination => flares != null ? flares.Illumination : 0f;
+        // 임무 2 는 낮 · 새벽: 조명탄 대신 장면이 정한 밝기 (Mission2Director, 2026-12-02)
+        public float Mission2Light { get; set; } = 1f;
+        public float Illumination => director.Flow.Section.IsMission2() ? Mission2Light : flares != null ? flares.Illumination : 0f;
 
+        // 임무 2: 진지를 지키며 쏘는 적 하나 (전진 · 후퇴 요청 없음 — RequestAdvance 가 임무 2 에서는 아무것도 안 한다)
+        public EnemyAgent SpawnHolding(Transform cover) => SpawnAt(cover, cover.position, cover.rotation);
 
         // 감시병의 총구 섬광 한 번 (기관단총 연사 소리와 함께) — 판정 · 피해는 없다
         public void SentryFlash(EnemyAgent e)
@@ -498,7 +508,7 @@ namespace FiveRivers.Combat
 
         public void RequestAdvance(EnemyAgent e)
         {
-            if (director.Flow.Section == FlowSection.HillAssault || (e.IsScout && director.Flow.Section == FlowSection.Scout)) return;
+            if (director.Flow.Section == FlowSection.HillAssault || director.Flow.Section.IsMission2() || (e.IsScout && director.Flow.Section == FlowSection.Scout)) return;
             var next = PickCover(e.transform.position.z, far: false);
             if (next == null || Random.value < 0.4f) return;
             Release(e.Cover);

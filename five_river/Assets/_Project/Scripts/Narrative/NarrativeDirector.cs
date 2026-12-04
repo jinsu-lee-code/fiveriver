@@ -107,6 +107,8 @@ namespace FiveRivers.Narrative
             (nightRun = gameObject.AddComponent<NightRunDirector>()).Configure(director, player, points, flares, subtitles, objective, text);
             (fortify = gameObject.AddComponent<FortifyDirector>()).Configure(director, player, subtitles, objective, text);
             (mortar = gameObject.AddComponent<MortarDirector>()).Configure(director, player, subtitles, objective, text);
+            // 2026-12-02 임무 2 「북으로」: 다부동 결과 화면 다음 (Docs/M2_북진_평양_틀_20261202.md)
+            gameObject.AddComponent<Mission2Director>().Configure(director, player, subtitles, objective, text);
         }
 
         void OnRetry(FlowCheckpoint checkpoint)

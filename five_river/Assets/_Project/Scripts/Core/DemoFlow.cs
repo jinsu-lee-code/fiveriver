@@ -63,6 +63,8 @@ namespace FiveRivers.Core
         FlowSection AfterAssault => IsExpanded ? FlowSection.Regroup : FlowSection.Silence;
         // 확장 흐름은 전차 뒤 능선 탈환 → 새벽 보충병 합류 → 결말 (결정 2026-11-09, GDD 머리말)
         FlowSection AfterTank => IsExpanded ? FlowSection.HillAssault : FlowSection.Dawn;
+        // 임무 2 는 차례대로, 결말 다음은 시작 화면
+        static FlowSection NextAfter(FlowSection s) => s.Mission2Next();
         public bool IsRunning => Section != FlowSection.Title;
         public double RunTime => clock.Elapsed;
         public double SectionTime => clock.Elapsed - sectionStart;
@@ -74,7 +76,7 @@ namespace FiveRivers.Core
 
         // 8:15 이후 · 아군 지원 · 결말 중에는 피해 · 사망 · 재시도를 받지 않는다.
         public bool CombatLocked => ForcedEndingTriggered || Section == FlowSection.AllySupport
-            || Section == FlowSection.Dawn || Section == FlowSection.Result;
+            || Section == FlowSection.Dawn || Section == FlowSection.Result || Section == FlowSection.M2Result || Section == FlowSection.M2City || Section == FlowSection.M2Road;
 
         public event Action<FlowTransition> SectionChanged;
         public event Action EnemiesRetreatRequested;
@@ -189,7 +191,8 @@ namespace FiveRivers.Core
                 case FlowSection.WestAssault: Enter(AfterWestAssault, TransitionReason.GoalMet); break;
                 case FlowSection.HillAssault: Enter(FlowSection.Dawn, TransitionReason.GoalMet); break;
                 case FlowSection.Dawn when IsExpanded: Enter(FlowSection.Result, TransitionReason.GoalMet); break;
-                case FlowSection.Result when IsExpanded: Enter(FlowSection.Title, TransitionReason.GoalMet); break;
+                case FlowSection.Result when IsExpanded: Enter(FlowSections.Mission2Entry, TransitionReason.GoalMet); break;   // 2026-12-02 임무 2 로 이어진다
+                case FlowSection s when s.IsMission2(): Enter(NextAfter(s), TransitionReason.GoalMet); break;
                 case FlowSection.Silence:
                     if (silenceGoalAt < 0) silenceGoalAt = clock.Elapsed;
                     AdvanceTo(clock.Elapsed);
@@ -249,6 +252,7 @@ namespace FiveRivers.Core
                 case FlowSection.Dawn:
                 case FlowSection.HillAssault: return dawnStart;
                 case FlowSection.Result: return dawnStart + config.dawnDuration;
+                case FlowSection s when s.IsMission2(): return dawnStart + config.dawnDuration;
                 default: return 0;
             }
         }
@@ -327,6 +331,8 @@ namespace FiveRivers.Core
                 case FlowSection.Dawn: return sectionStart + config.dawnCap;
                 case FlowSection.HillAssault when IsExpanded: return sectionStart + config.hillAssaultCap;
                 case FlowSection.Result: return sectionStart + config.resultCap;
+                // 임무 2: 행동으로 끝나는 구간. 장면이 끝내 오지 않을 때만 안전 상한으로 다음 구간
+                case FlowSection s when s.IsMission2(): return sectionStart + (config.mission2SectionCap > 0f ? config.mission2SectionCap : 900f);
                 default: return double.PositiveInfinity;
             }
         }
@@ -410,7 +416,10 @@ namespace FiveRivers.Core
                     Enter(FlowSection.Result, TransitionReason.SectionCap);
                     break;
                 case FlowSection.Result when IsExpanded:
-                    Enter(FlowSection.Title, TransitionReason.SectionCap);
+                    Enter(FlowSections.Mission2Entry, TransitionReason.SectionCap);
+                    break;
+                case FlowSection s when s.IsMission2():
+                    Enter(NextAfter(s), TransitionReason.SectionCap);
                     break;
                 case FlowSection.AllySupport:
                     Enter(AfterTank, TransitionReason.Timer);

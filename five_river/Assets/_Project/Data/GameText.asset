@@ -121,7 +121,7 @@ MonoBehaviour:
   seokguPage: "오석구가 아내에게 쓰는 편지"
   letterNext: "[Enter]  다음 장"
   letterClose: "[Enter]  편지 접기"
-  missionReturn: "[Enter]  처음 화면으로"
+  missionReturn: "[Enter]  다음 임무 — 1950년 9월 15일, 인천"
   seokguLetter: "여보, 오늘 밤에도 하늘에 해가 몇 번이나 떴다 졌소.\n만수가 제 얘기도 한 줄 써 달라기에 그러마 했소.\n오늘 새로 온 아이 이름은 태석이오.\n이름을 잊을까 봐, 아침이 가기 전에 적어 두오.\n\n다부동에서, 석구"
   mansuLetter:
     speaker: "최만수"

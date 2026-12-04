@@ -63,7 +63,8 @@ namespace FiveRivers.Combat
                 case FlowSection.WestAssault: return new Deployment(Step.TopUp, WestMen);
                 // 고지 돌격은 플레이어가 아직 참호 끝에서 보고 있으니 그대로 두고(싸우지는 않는다), 새벽(정상)에 가서 산 사람만 치운다. 쓰러진 몸은 남는다.
                 case FlowSection.Dawn: return new Deployment(Step.ClearLiving, 0);
-                default: return new Deployment(Step.Keep, 0);
+                // 임무 2 (2026-12-02): 다부동 참호의 소총수는 남지 않는다
+                default: return new Deployment(section.IsMission2() ? Step.ClearAll : Step.Keep, 0);
             }
         }
 

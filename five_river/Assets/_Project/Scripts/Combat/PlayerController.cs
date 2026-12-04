@@ -220,6 +220,15 @@ namespace FiveRivers.Combat
 
         public void Teleport(Transform point) => Teleport(point.position, point.eulerAngles.y);
 
+        // 2026-12-02 인천 상륙정 · 사다리: 시점 · 자세는 그대로 두고 몸만 옮긴다 (Teleport 는 시점 · 자세를 되돌린다)
+        public void Carry(Vector3 delta)
+        {
+            body.enabled = false;
+            transform.position += delta;
+            body.enabled = true;
+            verticalSpeed = 0f;
+        }
+
         // 2026-11-30: 자리 하나로 옮길 때 임시 Transform 을 만들지 않게(침투 · 밤 이동 재시도)
         public void Teleport(Vector3 position, float yaw)
         {

@@ -8,6 +8,12 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Project/Scenes/Dabudong.unity
     guid: 99c9720ab356a0642a771bea13969a05
+  - enabled: 1
+    path: Assets/_Project/Scenes/M02_Incheon.unity
+    guid: f4b04255a954acd46b90b635a9d1ca2c
+  - enabled: 1
+    path: Assets/_Project/Scenes/M03_North.unity
+    guid: 3c806eafcd5fd654fb3849b9dfa83ee3
   m_configObjects:
     com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

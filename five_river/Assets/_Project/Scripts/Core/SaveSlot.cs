@@ -11,7 +11,8 @@ namespace FiveRivers.Core
 
         public static bool CanSave(FlowSection section) =>
             section == FlowSection.Scout || section == FlowSection.Assault || section == FlowSection.Regroup || section == FlowSection.WestAssault
-            || section == FlowSection.Silence || section == FlowSection.Tank || section == FlowSection.HillAssault;
+            || section == FlowSection.Silence || section == FlowSection.Tank || section == FlowSection.HillAssault
+            || section.IsMission2() && section != FlowSection.M2Result;   // 임무 2 (2026-12-02)
 
         public static bool Save(FlowSection section)
         {

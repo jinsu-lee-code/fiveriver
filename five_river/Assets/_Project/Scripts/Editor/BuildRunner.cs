@@ -71,7 +71,7 @@ namespace FiveRivers.EditorTools
             string dir = development ? "Builds/WindowsDev" : "Builds/Windows";
             var options = new BuildPlayerOptions
             {
-                scenes = new[] { DabudongSetup.ScenePath },
+                scenes = new[] { DabudongSetup.ScenePath, Mission2MapBuilder.IncheonPath, Mission2MapBuilder.NorthPath }, // 임무 2 인천 · 임무 3 북진: 다부동 위에 추가 로드
                 locationPathName = dir + "/FiveRivers.exe",
                 target = BuildTarget.StandaloneWindows64,
                 options = development ? BuildOptions.Development : BuildOptions.None,

@@ -39,6 +39,9 @@ namespace FiveRivers.Tutorial
         // 2026-11-26 가시성: 배치 · 진행 표시 (TutorialPromptView)
         TutorialPromptView view;
         int lastDone;
+        // 2026-12-03: 시점 · 이동은 첫 안내가 뜬 뒤부터 센다. 전체판 오프닝(참호로 걸어 올라오기)에서 이미 채워져
+        // "둘러본다 · 이동한다" 안내가 한 번도 보이지 않았다.
+        bool countersArmed;
 
         public TutorialTracker Tracker => tracker;
         // 다섯 조작을 다 익혔다. 정찰 구간은 TutorialConfig.holdBridge 뒤에 시작한다 (2026-11-26, TrenchIntroDirector가 안내).
@@ -79,6 +82,7 @@ namespace FiveRivers.Tutorial
                 tracker.Completed += OnCompleted;
                 lastDone = 0;
                 player.ResetTutorialCounters();
+                countersArmed = false;
                 active = true;
             }
             else if (t.To >= FlowSection.Silence || t.To == FlowSection.Title || t.Reason == TransitionReason.DebugJump)
@@ -143,7 +147,8 @@ namespace FiveRivers.Tutorial
                 || (leftover && tracker.Remaining.Contains(TutorialStep.ShootTarget));
             if (target != null && target.gameObject.activeSelf != showTarget) target.gameObject.SetActive(showTarget);
 
-            if (active && tracker != null)
+            if (inTutorial && !countersArmed) { countersArmed = true; player.ResetTutorialCounters(); }
+            if (active && tracker != null && (countersArmed || leftover))
             {
                 if (player.LookedDegrees >= config.lookDegrees) tracker.Report(TutorialStep.Look);
                 if (player.MovedDistance >= config.moveMeters) tracker.Report(TutorialStep.Move);

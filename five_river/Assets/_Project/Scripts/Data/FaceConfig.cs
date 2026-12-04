@@ -28,6 +28,9 @@ namespace FiveRivers.Data
             // 2026-11-30 전체판 오프닝(ApproachDirector): 앞선 분대원이 인솔 병장, 둘째가 말하는 분대원(박격포 부상병도 분대원_2)
             new Speaker { speaker = "인솔 병장", actor = "분대원_1" },
             new Speaker { speaker = "김칠성", actor = "분대원_2" }, // 2026-11-30: 이름 없던 "분대원" → 김칠성(기획 검토 문제 9)
+            // 2026-12-02 임무 2 인천: 상륙정의 그레이박스 해병 (M02_Incheon 의 Marine_0 · Marine_1)
+            new Speaker { speaker = "선임 해병", actor = "Marine_0" },
+            new Speaker { speaker = "해병 분대장", actor = "Marine_1" },
         };
 
         [Tooltip("음성이 없을 때 자막 표시 시간 중 말하는 데 쓰는 비율 (끝에 읽을 틈을 남김)")]

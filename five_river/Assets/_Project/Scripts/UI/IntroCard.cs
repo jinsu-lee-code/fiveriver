@@ -21,7 +21,7 @@ namespace FiveRivers.UI
         TMP_Text skipHint;
         // 2026-11-30 (기획 검토 문제 5): 티저가 방금 "경상북도 칠곡군 다부동"을 보여 줬으면 날짜 한 줄만 (장소 · 설명은 비운다)
         TMP_Text place, context;
-        string placeText, contextText;
+        string placeText, contextText, dateText;
         Action beginRun;
         InputGate gate;
         bool begun;
@@ -52,7 +52,7 @@ namespace FiveRivers.UI
                 Label(root, "Context", text.introContext, sans, 26f, UiStyle.Dim, new Vector2(0f, -100f), new Vector2(1400f, 110f), 0f),
             };
             card.place = card.lines[1]; card.context = card.lines[2];
-            card.placeText = text.introPlace; card.contextText = text.introContext;
+            card.placeText = text.introPlace; card.contextText = text.introContext; card.dateText = text.introDate;
             card.timeline.Lines = card.lines.Length;
             card.skipHint = Label(root, "Skip", text.introSkip, sans, 20f, UiStyle.Dim, Vector2.zero, new Vector2(400f, 40f), 0f);
             var skipRt = card.skipHint.rectTransform;
@@ -73,9 +73,25 @@ namespace FiveRivers.UI
             this.gate = gate;
             begun = false;
             bool dateOnly = TeaserVideo.PlayedThisLaunch;
-            if (place != null) place.text = dateOnly ? "" : placeText;
-            if (context != null) context.text = dateOnly ? "" : contextText;
-            timeline.Lines = dateOnly ? 1 : lines.Length;
+            Show(dateText, dateOnly ? "" : placeText, dateOnly ? "" : contextText);
+        }
+
+        // 2026-12-02 임무 2: 구간 사이 날짜 카드 (날짜 · 장소 · 한 줄). reveal 은 검은 화면이 걷히기 시작할 때 한 번 — 그 전에 자리를 옮긴다.
+        public void Play(string date, string placeLine, string contextLine, Action reveal, InputGate inputGate)
+        {
+            if (Playing) return;
+            beginRun = reveal;
+            gate = inputGate;
+            begun = false;
+            Show(date, placeLine, contextLine);
+        }
+
+        void Show(string date, string placeLine, string contextLine)
+        {
+            if (lines != null && lines.Length > 0 && lines[0] != null) lines[0].text = date;
+            if (place != null) place.text = placeLine;
+            if (context != null) context.text = contextLine;
+            timeline.Lines = string.IsNullOrEmpty(contextLine) ? (string.IsNullOrEmpty(placeLine) ? 1 : 2) : lines.Length;
             timeline.Restart();
             Playing = true;
             gameObject.SetActive(true);

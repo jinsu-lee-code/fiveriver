@@ -153,6 +153,13 @@ namespace FiveRivers.Narrative
         void OnSectionChanged(FlowTransition t)
         {
             if (t.To == FlowSection.Dawn) SpawnWalkers();
+            // 임무 2 (2026-12-02): 밤이 아니다 — 이어하기 · 바로가기로 들어와도 밤 볼륨이 남지 않게 새벽(1)에 둔다. 시간대는 Mission2Director 가 덮어쓴다
+            if (t.To.IsMission2() && blend < 1f)
+            {
+                ClearWalkers();
+                blend = 1f;
+                Apply();
+            }
             if ((t.To == FlowSection.HillAssault || t.To == FlowSection.Result) && truckSequence != null) truckSequence.StopEngine();
             // 새 회차 · 시작 화면 · (디버그) 새벽 이전 구간으로 돌아가면 밤으로
             if ((t.To < FlowSection.Dawn || t.To == FlowSection.Regroup || t.To == FlowSection.WestAssault) && (blend > 0f || walkers.Count > 0 || truckSequence != null))

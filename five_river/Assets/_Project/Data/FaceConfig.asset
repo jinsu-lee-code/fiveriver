@@ -27,6 +27,10 @@ MonoBehaviour:
     actor: "\uBD84\uB300\uC6D0_1"
   - speaker: "\uAE40\uCE60\uC131"
     actor: "\uBD84\uB300\uC6D0_2"
+  - speaker: "\uC120\uC784 \uD574\uBCD1"
+    actor: Marine_0
+  - speaker: "\uD574\uBCD1 \uBD84\uB300\uC7A5"
+    actor: Marine_1
   speechFill: 0.85
   lipSync:
     openJaw: 0.85

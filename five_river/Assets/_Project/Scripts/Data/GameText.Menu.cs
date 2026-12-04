@@ -27,7 +27,8 @@ namespace FiveRivers.Data
         public string onLabel = "켜짐";
         public string offLabel = "꺼짐";
         // FlowSection 순서 (Title 0, Tutorial 1, Scout 2, Assault 3, Silence 4, Tank 5, AllySupport 6, Dawn 7, Result 8, Regroup 9, WestAssault 10, HillAssault 11)
-        public string[] sectionNames = { "", "조작 학습", "첫 교전", "주 공세", "정적 · 밤", "전차", "", "새벽", "", "재정비", "서쪽 공세", "고지 탈환" };
+        public string[] sectionNames = { "", "조작 학습", "첫 교전", "주 공세", "정적 · 밤", "전차", "", "새벽", "", "재정비", "서쪽 공세", "고지 탈환",
+            "가산 산성", "다부동 너머", "임진강", "전차와 북진", "평양 앞 길", "미림비행장", "평양", "", "인천" };
 
         public string SectionName(Core.FlowSection section)
         {

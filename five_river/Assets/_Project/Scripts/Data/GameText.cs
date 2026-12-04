@@ -87,7 +87,7 @@ namespace FiveRivers.Data
         public string seokguPage = "오석구가 아내에게 쓰는 편지";
         public string letterNext = "[Enter]  다음 장";
         public string letterClose = "[Enter]  편지 접기";
-        public string missionReturn = "[Enter]  처음 화면으로";
+        public string missionReturn = "[Enter]  다음 임무 — 1950년 9월 15일, 인천";   // 2026-12-02 임무 2 로 이어진다
         public string seokguLetter = "여보, 오늘 밤에도 하늘에 해가 몇 번이나 떴다 졌소.\n만수가 제 얘기도 한 줄 써 달라기에 그러마 했소.\n오늘 새로 온 아이 이름은 태석이오.\n이름을 잊을까 봐, 아침이 가기 전에 적어 두오.\n\n다부동에서, 석구";
         // 2026-11-30 (사람처럼 완주 확인): 오프닝의 대필 부탁은 가까이 가야만 들린다 — 반드시 듣는 재정비 대사가 두 부탁을 다 담는다
         // (결과 화면 제목 "최만수가 불러 주고 오석구가 받아 적은 편지" · 석구 편지 "만수가 제 얘기도 한 줄 써 달라기에")

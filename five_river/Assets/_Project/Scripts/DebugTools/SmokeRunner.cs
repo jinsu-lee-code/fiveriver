@@ -122,7 +122,14 @@ namespace FiveRivers.DebugTools
                     Check(run, "reached result", flow.Section == FlowSection.Result);
                     yield return null;
                     flow.ReportGoalMet(FlowSection.Result);
-                    Log("Simulated hill capture, Tae-seok's arrival at dawn, and letter acknowledgement.");
+                    // 2026-12-02 임무 2: 결과 화면 다음은 가산 산성 … 결말 → 시작 화면
+                    foreach (var s in FlowSections.Mission2Order)
+                    {
+                        yield return null;
+                        Check(run, $"mission 2 {s}", flow.Section == s);
+                        flow.ReportGoalMet(s);
+                    }
+                    Log("Simulated hill capture, Tae-seok's arrival at dawn, letter acknowledgement, and mission 2.");
                 }
                 else
                 {

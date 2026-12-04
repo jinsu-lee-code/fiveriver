@@ -56,6 +56,10 @@ namespace FiveRivers.Combat
                 case FlowSection.HillAssault:
                     if (expanded) { rule.aimAtPlayer = c.aimAtPlayerMax; rule.allyFloor = c.allyFloorHill; }
                     break;
+                // 임무 2 (2026-12-02): 장면이 진지마다 적을 세운다(물결 없음). 동시에 플레이어를 겨누는 적은 일반판과 같은 상한
+                case FlowSection s when s.IsMission2():
+                    rule.aimAtPlayer = c.aimAtPlayerMax;
+                    break;
             }
             return rule;
         }

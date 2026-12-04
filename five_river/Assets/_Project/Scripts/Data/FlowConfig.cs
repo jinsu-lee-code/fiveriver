@@ -40,6 +40,8 @@ namespace FiveRivers.Data
         public float dawnCap;
         public float hillAssaultCap;
         public float resultCap;
+        [Tooltip("임무 2 구간 하나의 안전 상한(초). 행동으로 끝나지 않을 때만 다음 구간으로 (2026-12-02)")]
+        public float mission2SectionCap = 900f;
 
         // 2026-11-29 (사용자 지시 "방어구간 줄이고 … 스토리 몰입 위해 방어전 길이 줄이기"): 일반판 정찰 · 주 공세 상한.
         // s2Cap · s3Cap 은 전시판 검산(BALANCE 1-2 T1~T7)이 함께 쓰므로 그대로 두고, 일반판만 이 값을 쓴다. 0 이하면 s2Cap · s3Cap.

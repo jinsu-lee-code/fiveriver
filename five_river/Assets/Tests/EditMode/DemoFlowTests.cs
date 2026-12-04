@@ -102,6 +102,12 @@ namespace FiveRivers.Tests
             Assert.AreEqual(FlowSection.Result, flow.Section);
             Assert.IsFalse(flow.ForcedTankTriggered || flow.ForcedEndingTriggered);
             flow.ReportGoalMet(FlowSection.Result);
+            // 2026-12-02 임무 2: 결과 화면 다음은 가산 산성 → … → 임무 2 결말 → 시작 화면
+            foreach (var s in FlowSections.Mission2Order)
+            {
+                Assert.AreEqual(s, flow.Section);
+                flow.ReportGoalMet(s);
+            }
             Assert.AreEqual(FlowSection.Title, flow.Section);
             Assert.IsTrue(flow.StartRun());
             Assert.AreEqual(0, flow.Checkpoints.Failures(FlowCheckpoint.WestAssault));
@@ -117,6 +123,7 @@ namespace FiveRivers.Tests
                 case FlowSection.Dawn: return config.dawnCap;
                 case FlowSection.HillAssault: return config.hillAssaultCap;
                 case FlowSection.Result: return config.resultCap;
+                case FlowSection s when s.IsMission2(): return config.mission2SectionCap;
                 default: throw new ArgumentOutOfRangeException(nameof(section));
             }
         }
@@ -126,7 +133,11 @@ namespace FiveRivers.Tests
         [TestCase(FlowSection.WestAssault, FlowSection.Silence, 1)]
         [TestCase(FlowSection.HillAssault, FlowSection.Dawn, 1)]
         [TestCase(FlowSection.Dawn, FlowSection.Result, 0)]
-        [TestCase(FlowSection.Result, FlowSection.Title, 0)]
+        [TestCase(FlowSection.Result, FlowSection.M2Incheon, 0)]
+        [TestCase(FlowSection.M2Incheon, FlowSection.M2Gasan, 0)]
+        [TestCase(FlowSection.M2Gasan, FlowSection.M2Road, 0)]
+        [TestCase(FlowSection.M2Airfield, FlowSection.M2City, 0)]
+        [TestCase(FlowSection.M2Result, FlowSection.Title, 0)]
         public void ExpandedSection_SafetyCapAdvancesWithoutGoal(FlowSection section, FlowSection next, int expectedRetreats)
         {
             config.legacyExhibitMode = false;
@@ -151,7 +162,11 @@ namespace FiveRivers.Tests
         [TestCase(FlowSection.WestAssault, FlowSection.Silence)]
         [TestCase(FlowSection.HillAssault, FlowSection.Dawn)]
         [TestCase(FlowSection.Dawn, FlowSection.Result)]
-        [TestCase(FlowSection.Result, FlowSection.Title)]
+        [TestCase(FlowSection.Result, FlowSection.M2Incheon)]
+        [TestCase(FlowSection.M2Incheon, FlowSection.M2Gasan)]
+        [TestCase(FlowSection.M2Road, FlowSection.M2Imjin)]
+        [TestCase(FlowSection.M2City, FlowSection.M2Result)]
+        [TestCase(FlowSection.M2Result, FlowSection.Title)]
         public void ExpandedSection_GoalBeforeSafetyCapAdvancesAsGoalMet(FlowSection section, FlowSection next)
         {
             config.legacyExhibitMode = false;

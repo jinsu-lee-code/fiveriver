@@ -48,7 +48,8 @@ namespace FiveRivers.Core
                 case FlowSection.AllySupport:
                     return ControlMode.LookOnly;
                 default:
-                    return ControlMode.None;
+                    // 임무 2: 결말 화면만 조작 없음
+                    return section.IsMission2() && section != FlowSection.M2Result ? ControlMode.Full : ControlMode.None;
             }
         }
 

@@ -11,6 +11,7 @@ namespace FiveRivers.Core
         Tank = 3,         // CP3 전차 직전 (S5)
         WestAssault = 4,
         HillAssault = 5,
+        Mission2 = 6,     // 임무 2: 지금 구간의 시작 자리 (2026-12-02)
     }
 
     // 체크포인트별 실패 횟수와 실패 보조 (FLOW.md 4번, GDD 5-4).
@@ -57,7 +58,7 @@ namespace FiveRivers.Core
                 case FlowSection.WestAssault: return FlowCheckpoint.WestAssault;
                 case FlowSection.HillAssault: return FlowCheckpoint.HillAssault;
                 case FlowSection.Tank: return FlowCheckpoint.Tank;
-                default: return FlowCheckpoint.None;
+                default: return section.IsMission2Combat() ? FlowCheckpoint.Mission2 : FlowCheckpoint.None;
             }
         }
     }

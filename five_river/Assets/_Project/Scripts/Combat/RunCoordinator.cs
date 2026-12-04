@@ -44,6 +44,14 @@ namespace FiveRivers.Combat
                 Restore(points.playerSpawn, bazooka: false);
                 player.ResetTutorialCounters();
             }
+            else if (t.Reason == TransitionReason.DebugJump && t.To.IsMission2())
+            {
+                // 임무 2 자리로는 Mission2Director 가 지역을 켠 뒤 옮긴다 (2026-12-02)
+                StopDeath();
+                effects.ClearAll();
+                health.Restore();
+                weapons.ResetLoadout(false, WeaponSlot.M1);
+            }
             else if (t.Reason == TransitionReason.DebugJump)
             {
                 StopDeath();
@@ -70,6 +78,14 @@ namespace FiveRivers.Combat
         {
             retried = true;
             effects.ClearAll();
+            if (checkpoint == FlowCheckpoint.Mission2)
+            {
+                // 임무 2: 자리는 Mission2Director 가 그 구간 시작으로 옮긴다
+                health.Restore();
+                weapons.ResetLoadout(false, WeaponSlot.M1);
+                PlayerRestored?.Invoke();
+                return;
+            }
             bool tank = checkpoint == FlowCheckpoint.Tank || checkpoint == FlowCheckpoint.HillAssault;
             Restore(tank ? points.tankCheckpoint : points.playerSpawn, bazooka: tank);
         }

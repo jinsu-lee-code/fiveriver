@@ -199,6 +199,25 @@ namespace FiveRivers.Audio
                         SetLoop(music, "BGM_Ending", loop: false);
                     }
                     break;
+                // 임무 2 (2026-12-02, 그레이박스): 싸우는 구간은 먼 전투 소리 · 전투 음악, 걷는 구간은 새벽 들판 소리만
+                case FlowSection.M2Incheon:
+                case FlowSection.M2Gasan:
+                case FlowSection.M2Imjin:
+                case FlowSection.M2Airfield:
+                    SetLoop(ambience, "AMB_Battle_Distant_Loop");
+                    SetLoop(music, "BGM_Combat_Bed_Loop");
+                    break;
+                case FlowSection.M2Road:
+                case FlowSection.M2Armor:
+                case FlowSection.M2Mines:
+                case FlowSection.M2City:
+                    SetLoop(music, null);
+                    SetLoop(ambience, "AMB_Dawn_Loop");
+                    break;
+                case FlowSection.M2Result:
+                    SetLoop(ambience, null);
+                    SetLoop(music, "BGM_Ending", loop: false);
+                    break;
             }
             SetTankLoops();
         }
