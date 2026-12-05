@@ -83,6 +83,7 @@ namespace FiveRivers.Combat
         sealed class Man
         {
             public GameObject go;
+            public Collider body;   // 몸통 캡슐 (플레이어 몸과는 부딪히지 않게 — IgnorePlayer)
             public Animator anim;
             public Transform weapon, muzzle;
             public AllyRiflePose pose;
@@ -260,17 +261,13 @@ namespace FiveRivers.Combat
             var go = Instantiate(src.gameObject, holder);   // holder 는 꺼져 있어 복제본의 Awake · OnEnable 이 돌지 않는다
             go.name = "Rifleman_" + (slot + 1);
             foreach (var behaviour in go.GetComponentsInChildren<MonoBehaviour>(true))
-                if (behaviour != null && !(behaviour is AlliedRifleFit)) DestroyImmediate(behaviour);
+                if (behaviour != null && !(behaviour is AlliedRifleFit) && !(behaviour is AnimationEventSink) && !(behaviour is CharacterAnimationEvents)) DestroyImmediate(behaviour);   // 2026-12-05: 사격 클립의 'Fire' 이벤트 받을 곳은 남긴다 (없으면 쏠 때마다 오류)
             // 2026-11-29 (최종 검수): 몸통 캡슐(이름 있는 아군과 같은 레이어 0)은 남긴다 — 플레이어가 몸을 뚫고 지나가거나 탄이 몸을 지나 뒤의 적을 맞히지 않게
             var keep = go.GetComponent<CapsuleCollider>();
             foreach (var collider in go.GetComponentsInChildren<Collider>(true)) if (collider != keep) DestroyImmediate(collider);
             // 2026-11-29 (시연 영상 통플레이): 재정비에 x −3.9 에서 무릎 쏴 하는 소총수가 1.8 m 참호를 막아 최만수에게 가지 못했다(사람이 해도 같다).
             // 캡슐은 탄 · 사격 군기 판정에 그대로 쓰고, 플레이어 몸(CharacterController)과만 부딪히지 않게 한다 — 곁을 비집고 지나간다.
-            if (keep != null && playerHealth != null)
-            {
-                var playerBody = playerHealth.GetComponent<CharacterController>();
-                if (playerBody != null) Physics.IgnoreCollision(keep, playerBody, true);
-            }
+            // (2026-12-05: 무시 설정은 켜진 콜라이더끼리만 걸린다 — 아래 SetActive(true) 뒤에서 건다)
             foreach (var body in go.GetComponentsInChildren<Rigidbody>(true)) DestroyImmediate(body);
             var anim = go.GetComponentInChildren<Animator>(true);
             var weapon = go.transform.Find("AlliedM1");
@@ -280,6 +277,7 @@ namespace FiveRivers.Combat
             go.transform.SetParent(root, false);
             go.transform.SetPositionAndRotation(position, Quaternion.LookRotation(forward, Vector3.up) * Quaternion.Euler(0f, -KneelYawOffset, 0f));
             go.SetActive(true);
+            IgnorePlayer(keep);
             anim.applyRootMotion = false;
             anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             anim.SetBool(CrouchId, true);   // 무릎 쏴 (AllyCombatant 의 Posture(false))
@@ -288,13 +286,24 @@ namespace FiveRivers.Combat
             var man = new Man
             {
                 builtAt = Time.time,
-                go = go, anim = anim, weapon = weapon, muzzle = muzzle, slot = slot,
+                go = go, body = keep, anim = anim, weapon = weapon, muzzle = muzzle, slot = slot,
                 pose = new AllyRiflePose(anim, go.transform, weapon),
                 watch = position + forward * 30f + Vector3.up * 1.4f,
                 nextShot = Time.time + Random.Range(config.fireIntervalMin, config.fireIntervalMax) * 0.5f + slot * 0.3f,
                 nextScan = Time.time + Random.value * ScanEvery,
             };
             return man;
+        }
+
+        // 2026-12-05 (API 회귀 검토): 무시 설정은 어느 한쪽 콜라이더가 꺼졌다 켜지면 풀린다 — 순간이동(Teleport)이 CharacterController 를
+        // 껐다 켜므로 매 프레임 풀렸는지 보고 다시 건다 (켜진 콜라이더끼리만 걸린다)
+        CharacterController playerBody;
+        void IgnorePlayer(Collider c)
+        {
+            if (c == null || playerHealth == null) return;
+            if (playerBody == null) playerBody = playerHealth.GetComponent<CharacterController>();
+            if (playerBody == null || !playerBody.enabled || !c.enabled || !c.gameObject.activeInHierarchy) return;
+            if (!Physics.GetIgnoreCollision(c, playerBody)) Physics.IgnoreCollision(c, playerBody, true);
         }
 
         // ---- 매 프레임 ----
@@ -314,6 +323,7 @@ namespace FiveRivers.Combat
             {
                 var m = men[i];
                 if (m.go == null) { men.RemoveAt(i); continue; }
+                IgnorePlayer(m.body);
                 if (!m.dead) Think(m, active, now);
             }
         }

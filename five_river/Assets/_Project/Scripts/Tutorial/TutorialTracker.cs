@@ -50,6 +50,9 @@ namespace FiveRivers.Tutorial
             }
         }
 
+        // 2026-12-05 (API 코드 리뷰): 차례대로 넘어간 수 (지금 안내 앞까지) — 순서를 앞질러 해낸 행동은 차례가 올 때 센다
+        public int Cleared => index;
+
         public event Action<TutorialStep> StepChanged;
         public event Action Completed;
 

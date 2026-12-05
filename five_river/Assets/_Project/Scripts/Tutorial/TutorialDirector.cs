@@ -119,7 +119,7 @@ namespace FiveRivers.Tutorial
         void CheckStepDone()
         {
             if (tracker == null) return;
-            int done = tracker.DoneCount;
+            int done = tracker.Cleared;   // 2026-12-05: 앞질러 한 행동으로 대답 · 진행 점이 먼저 나가지 않게
             if (done <= lastDone) return;
             lastDone = done;
             if (promptGroup.alpha < 0.5f || director.Flow.Section != FlowSection.Tutorial) return;
@@ -170,7 +170,7 @@ namespace FiveRivers.Tutorial
                 var step = tracker.Current;
                 view.ShowStep($"{Keys(step)}  {text.tutorialSteps[(int)step].prompt}",
                     tracker.ShowHint ? text.tutorialSteps[(int)step].hint : "");
-                view.SetProgress(tracker.DoneCount, tracker.StepCount);
+                view.SetProgress(tracker.Cleared, tracker.StepCount);
                 float pulse = tracker.Highlight ? 1f + pulseScale * Mathf.Sin(Time.unscaledTime * 6f) : 1f;
                 promptBox.localScale = Vector3.one * pulse;
             }

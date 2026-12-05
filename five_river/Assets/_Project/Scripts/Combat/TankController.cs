@@ -510,7 +510,9 @@ namespace FiveRivers.Combat
 
         public void OnRocketHit(Vector3 point, Vector3 shooterPosition)
         {
-            if (state == State.Hidden || state == State.Stopped) return;
+            if (state == State.Hidden) return;
+            // 2026-12-05: 멈춘(불탄) 전차에 맞은 로켓도 터진다 — Rocket 은 IRocketTarget 이면 스스로 터지지 않고 사라진다
+            if (state == State.Stopped) { if (effects != null) effects.Spawn(EffectKind.RocketExplosion, point, Quaternion.identity); return; }
             var result = TankHitJudge.Judge(body.position, body.forward, shooterPosition, config.sideAngle);
             if (result == TankHitResult.Ricochet)
             {

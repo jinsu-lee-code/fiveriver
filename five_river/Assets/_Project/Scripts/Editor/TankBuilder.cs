@@ -70,8 +70,7 @@ namespace FiveRivers.EditorTools
                 g.localPosition = new Vector3(0, 0.45f, 1.3f);
                 GrayboxAssets.Part(g, PrimitiveType.Cylinder, "Barrel", new Vector3(0, 0, 2.2f), new Vector3(0.18f, 2.2f, 0.18f), GrayboxAssets.Tank, new Vector3(90, 0, 0));
             });
-            // 정면 경사 장갑 표시 (그레이박스: "비스듬해서 튕긴다"로 읽히게) — 최종 모델이 오면 지운다
-            GrayboxAssets.Part(root.transform, PrimitiveType.Cube, "Glacis", new Vector3(0, 0.95f, 3.25f), new Vector3(2.9f, 0.9f, 0.9f), GrayboxModels.SlotMaterial("M_VH_T34_Body"), new Vector3(-35f, 0, 0));
+            // 2026-12-04: 그레이박스 정면 경사 장갑 상자(Glacis)를 지웠다 — 최종 모델(V5) 앞으로 1 m 튀어나와 옛 텍스처로 보였다. 충돌체 없음(표시만).
             // 코드가 붙는 위치는 프리팹 안 빈 오브젝트 (ART_SPEC 1-1): 포구
             var gun = model.GetComponentsInChildren<Transform>().First(t => t.name == "Gun");
             var muzzle = new GameObject("Socket_Muzzle").transform;

@@ -122,7 +122,8 @@ namespace FiveRivers.Narrative
                     {
                         if (p.state == State.Gone) continue;
                         if (p.jige != null && (p.go.transform.position - p.drop).sqrMagnitude < 16f) DropLoad(p);
-                        p.state = State.WalkOut; p.speed = HurrySpeed; p.stateAt = Time.time; Play(p, 1);
+                        if (p.state != State.WalkOut) p.stateAt = Time.time;   // 2026-12-05: 이미 돌아가던 사람은 다시 일어서지 않는다 (1초 멈춤 · 다리 당겨짐)
+                        p.state = State.WalkOut; p.speed = HurrySpeed; Play(p, 1);
                     }
                     break;
                 case FlowSection.Tank:

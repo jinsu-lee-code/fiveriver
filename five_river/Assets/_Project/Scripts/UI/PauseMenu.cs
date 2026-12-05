@@ -108,7 +108,8 @@ namespace FiveRivers.UI
                 return;
             }
 
-            bool canPause = flow.IsRunning && (flow.IsExpanded || flow.Section <= FlowSection.Tank) && flow.Section != FlowSection.Result;
+            // 2026-12-05 (API 코드 리뷰): 임무 2 결말도 결과 화면처럼 메뉴를 열지 않는다 — 메뉴의 Enter 를 결말이 같은 프레임에 받아 편지가 바로 넘어갔다
+            bool canPause = flow.IsRunning && (flow.IsExpanded || flow.Section <= FlowSection.Tank) && flow.Section != FlowSection.Result && flow.Section != FlowSection.M2Result;
             if (open && (fromTitle ? flow.IsRunning : !flow.Paused || !canPause)) Close();
 
             if (player.Controls.Pause.WasPressedThisFrame())
@@ -305,10 +306,14 @@ namespace FiveRivers.UI
             player.Gate.Block(this);
         }
 
+        // 메뉴를 닫은 프레임 (시작 화면이 닫는 키를 시작 · 종료로 다시 읽지 않게)
+        public int ClosedFrame { get; private set; } = -1;
+
         void Close()
         {
             if (!open) return;
             open = false;
+            ClosedFrame = Time.frameCount;
             confirming = false;
             if (fromTitle) { fromTitle = false; return; }
             if (director.Flow.Paused) director.SetPaused(false);

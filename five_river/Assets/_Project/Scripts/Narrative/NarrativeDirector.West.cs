@@ -297,6 +297,8 @@ namespace FiveRivers.Narrative
             if (mortar != null)
             {
                 yield return new WaitForSeconds(MortarAfterRegroupStart);
+                // 2026-12-05 (API 코드 리뷰): 노무자 도착 컷신(재정비 1초 뒤, 7초) 위로 탄막 · 지혈 시간이 흐르지 않게 컷신이 끝난 뒤 시작한다
+                while (CutsceneRig.Running > 0 || director.Flow.Paused) yield return null;
                 if (mortar.Wanted)
                 {
                     mortarRunning = true;
@@ -637,6 +639,7 @@ namespace FiveRivers.Narrative
             if (westPoint != null) { StopCoroutine(westPoint); westPoint = null; }
             ClearLetterMarker();
             HoldClock(false);
+            if (mortarRunning) { mortarRunning = false; ObjectiveMarker.Clear(); }   // 2026-12-05: 탄막 도중 끊기면 MortarDirector.Run 의 finally 가 돌지 않아 부상병 마커가 남았다
             if (westBeat == null) return;
             StopCoroutine(westBeat);
             westBeat = null;
@@ -651,7 +654,6 @@ namespace FiveRivers.Narrative
         {
             mansuCovered = false;
             ClearLetterMarker();
-            if (mansuLetter != null) mansuLetter.Restore();   // 2026-11-29: 편지는 주머니로
             if (mansu != null) { var face = mansu.GetComponentInChildren<FaceRig>(true); if (face != null) face.EyesShut = 0f; }
             StopFall();
             if (rifleDrop != null) { StopCoroutine(rifleDrop); rifleDrop = null; }
@@ -678,9 +680,11 @@ namespace FiveRivers.Narrative
                 if (mansuLostThisRun)
                 {
                     var animator = mansu.GetComponentInChildren<Animator>();
-                    if (animator != null) animator.Rebind();
+                    if (animator != null) { animator.Rebind(); animator.Update(0f); }
                 }
             }
+            // 2026-11-29: 편지는 주머니로 — 2026-12-05: 선 자세로 돌아온 뒤에 붙인다 (쓰러진 가슴뼈 기준으로 붙으면 틀어진 채 남았다)
+            if (mansuLetter != null) mansuLetter.Restore();
             mansuLostThisRun = false;
         }
 

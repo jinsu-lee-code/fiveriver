@@ -28,6 +28,8 @@ namespace FiveRivers.UI
         bool blocking;
 
         public bool Playing { get; private set; }
+        // 2026-12-05 (API 상태 기계 검토): 검은 판이 다 덮였고 아직 걷히기 전 — 이 사이에 씬을 바꿔야 세계가 사라지는 게 안 보인다
+        public bool Covered => Playing && timeline.Time >= timeline.FadeIn && !timeline.Revealing;
 
         public static IntroCard Create(Transform canvasRoot, UiFonts fonts, GameText text)
         {

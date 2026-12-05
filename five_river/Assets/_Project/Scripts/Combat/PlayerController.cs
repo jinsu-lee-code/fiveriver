@@ -95,11 +95,12 @@ namespace FiveRivers.Combat
             if (SpeedCap > 0f) speed = Mathf.Min(speed, SpeedCap); // 2026-11-30 전체판 오프닝: 보충 행렬과 같은 걸음
             var planar = transform.TransformDirection(new Vector3(MoveInput.x, 0f, MoveInput.y)) * speed;
 
-            if (body.isGrounded && verticalSpeed < 0f) verticalSpeed = -1f;
+            // 2026-12-05 (API 코드 리뷰): 벽을 따라 미는 두 번째 Move 가 isGrounded 를 꺼서 낙하 속도가 쌓이고, 둔덕에서 내려서면 뚝 떨어졌다
+            if ((groundHit || body.isGrounded) && verticalSpeed < 0f) verticalSpeed = -1f;
             verticalSpeed -= config.gravity * dt;
             var before = transform.position;
             var movement = ClampFrontLine(before, (planar + Vector3.up * verticalSpeed) * dt);
-            body.Move(movement);
+            groundHit = (body.Move(movement) & CollisionFlags.Below) != 0;
             // 2026-12-02 (사용자 "참호끝은 확인하고" → 재현: 전차 자리에서 출구 표시로 비스듬히 걸으면 x≈21 참호 앞벽에 박혀 멈춤):
             // 오를 수 없는 가파른 흙벽(약 60°)에 비스듬히 부딪히면 CharacterController 가 벽을 따라 미끄러지지 않고 선다.
             // 그 프레임에 거의 못 움직였으면, 가려던 걸음에서 벽을 따라가는 성분만 다시 민다.
@@ -137,6 +138,7 @@ namespace FiveRivers.Combat
 
         // 이번 프레임에 부딪힌 오를 수 없는 벽 (바닥 · 천장 제외)
         Vector3 steepNormal; int steepFrame = -1;
+        bool groundHit;   // 첫 Move 가 아래에 닿았는지 (벽 따라 미는 두 번째 Move 가 isGrounded 를 지워도 남는다)
         void OnControllerColliderHit(ControllerColliderHit hit)
         {
             if (hit.normal.y > -0.2f && hit.normal.y < Mathf.Cos(body.slopeLimit * Mathf.Deg2Rad)) { steepNormal = hit.normal; steepFrame = Time.frameCount; }

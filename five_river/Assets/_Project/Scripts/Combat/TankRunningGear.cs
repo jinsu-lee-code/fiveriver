@@ -44,6 +44,7 @@ namespace FiveRivers.Combat
             public float[] wheels;
             public float beltHalf, beltInside, wheelInner, beltInner;
             public float coreIn, coreOut, coreX0, coreX1;   // the core inside the belt: out from the line, and sideways
+            public float hornX0, hornX1, hornIn;            // guide horns: a strip across the belt (sideways) that is belt deeper in (0 = none)
             public Side TrackL, TrackR;
         }
 
@@ -124,7 +125,11 @@ namespace FiveRivers.Combat
             {
                 var p = cut.body[v];
                 Project(track, nearest, p.z, p.y, out _, out _, out float outward);
-                value[v] = Mathf.Min(outward + data.beltInside, Mathf.Min(data.beltHalf - outward, p.x * sign - data.beltInner));
+                float x = p.x * sign;
+                value[v] = Mathf.Min(outward + data.beltInside, Mathf.Min(data.beltHalf - outward, x - data.beltInner));
+                // the horns stand up from the belt's middle between the twin wheels' discs, and run round with it
+                if (data.hornIn > 0f)
+                    value[v] = Mathf.Max(value[v], Mathf.Min(Mathf.Min(outward + data.hornIn, data.beltHalf - outward), Mathf.Min(x - data.hornX0, data.hornX1 - x)));
             }
             var beltPart = new List<int>();
             var rest = new List<int>();

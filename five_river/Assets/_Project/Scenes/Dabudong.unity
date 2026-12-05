@@ -2819,11 +2819,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 46027023}
   m_Mesh: {fileID: 3539689259664997921, guid: 5575b2ea6fa3f3b4998db02f2481936e, type: 3}
---- !u!1 &49559511 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 8510172831640905861, guid: 143641d8fc15d0c4493eb7ab11a47a6f, type: 3}
-  m_PrefabInstance: {fileID: 717221771}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1 &50113878
 GameObject:
   m_ObjectHideFlags: 0
@@ -81298,11 +81293,6 @@ LODGroup:
     renderers:
     - renderer: {fileID: 883224850}
   m_Enabled: 1
---- !u!23 &884268492 stripped
-MeshRenderer:
-  m_CorrespondingSourceObject: {fileID: 1906249256266988839, guid: 143641d8fc15d0c4493eb7ab11a47a6f, type: 3}
-  m_PrefabInstance: {fileID: 717221771}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1 &885104977
 GameObject:
   m_ObjectHideFlags: 0
@@ -102709,7 +102699,7 @@ MonoBehaviour:
   gunElevation: 22
   aimHeight: 1.4
   intactModel: {fileID: 1705301150}
-  destroyedModel: {fileID: 49559511}
+  destroyedModel: {fileID: 2046346709}
   destroyedSwapDelay: 0.15
 --- !u!4 &1175241053
 Transform:
@@ -102747,7 +102737,6 @@ MonoBehaviour:
   - {fileID: 717221774}
   - {fileID: 1692806374}
   - {fileID: 315225325}
-  - {fileID: 884268492}
   sparkMaterial: {fileID: 2100000, guid: e4f85b2e68822a041b8df56db88fbd27, type: 2}
   smokeMaterial: {fileID: 2100000, guid: eb2412df5134fe749b8468bef9340100, type: 2}
   damageSmokeSystems:
@@ -163575,6 +163564,11 @@ PrefabInstance:
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 58d8c1ac118e09846a97f0bcf7566326, type: 3}
   m_PrefabInstance: {fileID: 2045195004}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &2046346709 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5809124183625740721, guid: 143641d8fc15d0c4493eb7ab11a47a6f, type: 3}
+  m_PrefabInstance: {fileID: 717221771}
   m_PrefabAsset: {fileID: 0}
 --- !u!1 &2047248120
 GameObject:

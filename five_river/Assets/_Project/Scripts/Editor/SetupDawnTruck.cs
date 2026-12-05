@@ -5,6 +5,7 @@ using FiveRivers.Narrative;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
 namespace FiveRivers.EditorTools
@@ -20,16 +21,10 @@ namespace FiveRivers.EditorTools
         public static void BuildPrefab()
         {
             EnsureEditMode();
+            // 2026-12-05 (API 검토): Materials() 의 유리 연결이 FBX 를 다시 가져오므로 모델은 그 뒤에 읽는다 (앞서 읽은 참조가 무효가 되지 않게)
+            var (truckMaterial, woodMaterial, rampMaterial) = Materials();
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
             if (model == null) throw new InvalidOperationException("Missing reviewed truck: " + ModelPath);
-            var truckMaterial = TruckMaterial();
-            // 11-05 open stake-side cargo bed (Docs/Art/DawnTruck_20261105): the FBX "Wood" slot gets painted wood.
-            var woodMaterial = MaterialAsset(Folder + "/M_DawnTruck_Wood.mat", Color.white, 0f, .12f);
-            woodMaterial.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(Folder + "/T_DawnTruck_Wood.png"));
-            var rampMaterial = MaterialAsset(Folder + "/M_DawnTruck_Ramp.mat", new Color(.55f, .55f, .48f), .22f, .15f);
-            rampMaterial.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(Folder + "/T_GMC_Truck_BaseColor.jpg"));
-            rampMaterial.SetTextureScale("_BaseMap", new Vector2(.16f, .02f));
-            rampMaterial.SetTextureOffset("_BaseMap", new Vector2(.015f, .06f));
             var root = new GameObject("PF_DawnTruck");
             try
             {
@@ -118,21 +113,78 @@ namespace FiveRivers.EditorTools
             // Caller visually verifies, then explicitly saves the scene.
         }
 
-        static Material TruckMaterial()
+        // 재질만 다시 만든다 (프리팹 · 씬은 그대로). 12-05 트럭 다듬기: 가림 · 금속매끈함 · 나무 노멀 추가, 4096 텍스처.
+        [MenuItem("FiveRivers/Setup/Refresh Dawn Truck Materials")]
+        public static void RefreshMaterials() { Materials(); AssetDatabase.SaveAssets(); }
+
+        static (Material truck, Material wood, Material ramp) Materials()
         {
-            var material = MaterialAsset(Folder + "/M_DawnTruck.mat", Color.white, .1f, .28f);
-            material.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(Folder + "/T_GMC_Truck_BaseColor.jpg"));
-            string normalPath = Folder + "/T_GMC_Truck_Normal.jpg";
-            var importer = AssetImporter.GetAtPath(normalPath) as TextureImporter;
-            if (importer != null && importer.textureType != TextureImporterType.NormalMap)
+            var ms = Tex("T_GMC_Truck_MetallicSmoothness.png", srgb: false);
+            // 매끈함은 금속매끈함 맵 알파가 정한다 (맵이 없으면 예전 값 .28)
+            var truck = MaterialAsset(Folder + "/M_DawnTruck.mat", Color.white, .1f, ms ? 1f : .28f);
+            truck.SetTexture("_BaseMap", Tex("T_GMC_Truck_BaseColor.jpg"));
+            Map(truck, "_BumpMap", "_NORMALMAP", Tex("T_GMC_Truck_Normal.jpg", TextureImporterType.NormalMap, false));
+            Map(truck, "_OcclusionMap", "_OCCLUSIONMAP", Tex("T_GMC_Truck_Occlusion.png", srgb: false));
+            Map(truck, "_MetallicGlossMap", "_METALLICSPECGLOSSMAP", ms);
+            truck.SetFloat("_SmoothnessTextureChannel", 0f);
+            // 11-05 open stake-side cargo bed (Docs/Art/DawnTruck_20261105): the FBX "Wood" slot gets painted wood.
+            // 12-05: 본체 칠을 올리브(78,80,58)로 옮긴 뒤 나무(평균 89,84,62)가 누렇게 떠서 색조로 맞춘다
+            var wood = MaterialAsset(Folder + "/M_DawnTruck_Wood.mat", new Color(.9f, .95f, .93f), 0f, .12f);
+            wood.SetTexture("_BaseMap", Tex("T_DawnTruck_Wood.png"));
+            Map(wood, "_BumpMap", "_NORMALMAP", Tex("T_DawnTruck_Wood_Normal.png", TextureImporterType.NormalMap, false));
+            // 경사판: 새 아틀라스 왼쪽 아래의 고른 칠 판만 늘여 찍는다 (UV 가로 0~1, 세로 0~4)
+            var ramp = MaterialAsset(Folder + "/M_DawnTruck_Ramp.mat", new Color(.55f, .55f, .48f), .22f, .15f);
+            ramp.SetTexture("_BaseMap", Tex("T_GMC_Truck_BaseColor.jpg"));
+            ramp.SetTextureScale("_BaseMap", new Vector2(.085f, .042f));
+            ramp.SetTextureOffset("_BaseMap", new Vector2(.012f, .28f));
+            Glass();
+            // 무광 칠: 새벽 하늘 반사가 앞쪽 판을 노랗게 띄워 올리브 칠과 따로 놀았다 → 주변 반사만 끈다 (전차와 같은 처리)
+            foreach (var m in new[] { truck, wood, ramp })
             {
-                importer.textureType = TextureImporterType.NormalMap;
-                importer.SaveAndReimport();
+                m.SetFloat("_EnvironmentReflections", 0f);
+                m.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             }
-            var normal = AssetDatabase.LoadAssetAtPath<Texture2D>(normalPath);
-            if (normal != null) { material.SetTexture("_BumpMap", normal); material.EnableKeyword("_NORMALMAP"); }
-            EditorUtility.SetDirty(material);
-            return material;
+            return (truck, wood, ramp);
+        }
+
+        // 12-05 앞유리: FBX 재질 칸 "Glass" 를 반투명 유리로 바꿔치기한다 (프리팹은 칸 0만 덮어쓰므로 그대로)
+        static void Glass()
+        {
+            var glass = MaterialAsset(Folder + "/M_DawnTruck_Glass.mat", new Color(.36f, .41f, .40f, .24f), 0f, .9f);
+            glass.SetFloat("_Surface", 1f);
+            glass.SetFloat("_Blend", 0f);
+            glass.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            glass.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            glass.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
+            glass.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
+            glass.SetFloat("_ZWrite", 0f);
+            glass.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            glass.SetOverrideTag("RenderType", "Transparent");
+            glass.renderQueue = (int)RenderQueue.Transparent;
+            glass.SetShaderPassEnabled("ShadowCaster", false);
+            var model = AssetImporter.GetAtPath(ModelPath) as ModelImporter;
+            var id = new AssetImporter.SourceAssetIdentifier(typeof(Material), "Glass");
+            if (model == null || (model.GetExternalObjectMap().TryGetValue(id, out var current) && current == glass)) return;
+            model.AddRemap(id, glass);
+            model.SaveAndReimport();
+        }
+
+        static void Map(Material material, string slot, string keyword, Texture2D texture)
+        {
+            if (texture == null) return;
+            material.SetTexture(slot, texture);
+            material.EnableKeyword(keyword);
+        }
+
+        static Texture2D Tex(string file, TextureImporterType type = TextureImporterType.Default, bool srgb = true)
+        {
+            string path = Folder + "/" + file;
+            if (AssetImporter.GetAtPath(path) is TextureImporter im && (im.textureType != type || im.sRGBTexture != srgb || im.maxTextureSize < 4096))
+            {
+                im.textureType = type; im.sRGBTexture = srgb; im.maxTextureSize = 4096;
+                im.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
         static Material MaterialAsset(string path, Color color, float metallic, float smoothness)

@@ -174,7 +174,7 @@ namespace FiveRivers.UI
             group.alpha = Mathf.MoveTowards(group.alpha, isTitle && !(settings != null && settings.IsOpen) ? 1f : 0f, Time.unscaledDeltaTime * (isTitle ? 6f : 2f));   // 설정이 열리면 시작 화면 글자를 감춘다
             group.blocksRaycasts = isTitle;
             if (!isTitle) { SetQuitConfirm(false); return; }
-            if (settings != null && settings.IsOpen) { SetQuitConfirm(false); return; }   // 설정이 입력을 받는다
+            if (settings != null && (settings.IsOpen || settings.ClosedFrame == Time.frameCount)) { SetQuitConfirm(false); return; }   // 설정이 입력을 받는다 (닫은 프레임의 Enter · Esc 도 설정 몫)
             if (intro != null && intro.Playing) { SetQuitConfirm(false); return; } // 컷씬이 시작 키를 받는다
             if (teaser != null && teaser.Playing) { SetQuitConfirm(false); return; } // 2026-11-30 티저가 건너뛰기 키를 받는다
             var quitKb = Keyboard.current;
@@ -185,7 +185,7 @@ namespace FiveRivers.UI
                 else if (quitKb != null && quitKb.escapeKey.wasPressedThisFrame) SetQuitConfirm(false);
                 return;
             }
-            if (quitKb != null && quitKb.escapeKey.wasPressedThisFrame) { SetQuitConfirm(true); return; }
+            if (quitKb != null && quitKb.escapeKey.wasPressedThisFrame && Time.unscaledTime - shownAt >= inputDelay) { SetQuitConfirm(true); return; }   // 2026-12-05: 막 돌아온 순간의 Esc · Enter 연타로 꺼지지 않게
             if (GameSoundSetting.HandleInput(soundSetting)) return;
 
             // 2026-11-30: 티저 · 날짜 카드가 도는 동안은 시작 화면이 입력을 받지 않는다(티저 건너뛰기 Enter 가 한 번 더 시작으로 읽히지 않게)

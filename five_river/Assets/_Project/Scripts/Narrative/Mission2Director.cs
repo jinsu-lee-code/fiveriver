@@ -27,6 +27,21 @@ namespace FiveRivers.Narrative
         AsyncOperation preload;
         string preloadName, activeScene;
         bool switching;
+        bool unloading;   // 2026-12-05: UnloadAll 이 씬을 내리는 중 (SwitchTo 가 이 뒤에 줄을 선다)
+        bool opening;     // 2026-12-05: Open 이 날짜 카드가 걷히길 기다리는 중 (그동안의 재시도는 Open 이 연다)
+        bool placePending; // 2026-12-05: SwitchTo 가 임무 씬을 켰고 아직 시작 자리로 옮기지 않았다 (앞 Open 의 전환이 켠 경우 포함)
+
+        void OnEnable() => SceneManager.sceneLoaded += HideOnLoad;
+        void OnDisable() => SceneManager.sceneLoaded -= HideOnLoad;
+
+        // 2026-12-05 (API 상태 기계 검토): 임무 씬은 켜지는 순간(첫 렌더 · Start 전) 끈다 — 내리려고 마저 켠 미리 읽기가
+        // 시작 화면의 다부동 위에 한 프레임 겹쳐 보이지 않게. 쓸 때는 SwitchTo 가 다시 켠다 (씬 내용은 모두 Mission2Points 루트 밑)
+        static void HideOnLoad(Scene s, LoadSceneMode mode)
+        {
+            if (System.Array.IndexOf(Scenes, s.name) < 0) return;
+            var p = PointsIn(s.name);
+            if (p != null) p.gameObject.SetActive(false);
+        }
         Terrain homeTerrain;
         FlowDirector director;
         PlayerController player;
@@ -74,10 +89,12 @@ namespace FiveRivers.Narrative
         void OnSectionChanged(FlowTransition t)
         {
             // 다부동 편지를 읽는 동안 인천 씬을 미리 읽어 둔다 (켜는 것은 인천 구간에서)
-            if (t.To == FlowSection.Result) Preload(IncheonScene);
+            // 2026-12-05 (API 코드 리뷰): 전시판은 결과 화면 뒤가 시작 화면이라 읽지 않는다. 결과에서 시작 화면으로 나가면 반쯤 읽어 둔 것을 내린다
+            if (t.To == FlowSection.Result && director.Flow.IsExpanded) Preload(IncheonScene);
             if (!t.To.IsMission2())
             {
                 if (inMission || switching || AnyLoaded()) Leave();
+                else if (preload != null && t.To == FlowSection.Title) StartCoroutine(UnloadAll());
                 return;
             }
             StopRun();
@@ -95,14 +112,25 @@ namespace FiveRivers.Narrative
         {
             string target = SceneFor(section);
             // 2026-12-05 (API 코드 리뷰): 씬 전환은 run 과 따로 돌린다 — run 이 멈춰도(구간 이동 · 재시도 · 시작 화면) 전환은 끝까지 가서 switching 이 true 로 굳지 않게
-            while (switching) yield return null;
+            opening = true;
+            // 2026-12-05 (API 상태 기계 검토): 검은 판이 다 덮인 뒤에 앞 씬을 끈다 (덮이기 전이면 세계가 사라지는 게 보이고 발밑이 없어진다)
+            while (card != null && card.Playing && !card.Covered) yield return null;
+            while (switching || unloading) yield return null;
             if (activeScene != target || m2 == null) yield return StartCoroutine(SwitchTo(target));
-            if (m2 == null) { Debug.LogError($"[Mission2] {target} 씬에 Mission2Points 가 없다 — 메뉴 FiveRivers/Setup/Mission Scenes (Incheon + North, Graybox)", this); yield break; }
+            // 2026-12-06 (API 전체 소스 검토): 오류로 나갈 때도 opening 을 푼다 — 남으면 다음 구간 전환까지 재시도가 모두 무시된다
+            if (m2 == null) { opening = false; Debug.LogError($"[Mission2] {target} 씬에 Mission2Points 가 없다 — 메뉴 FiveRivers/Setup/Mission Scenes (Incheon + North, Graybox)", this); yield break; }
             // 다부동 지형을 방금 껐다 — 날짜 카드가 걷힐 때까지 빈 하늘에서 떨어지지 않게 검은 화면 아래에서 먼저 옮긴다
-            if (section == FlowSection.M2Incheon) ResetBoat();
-            var start = m2.StartOf(section);
-            if (start != null) player.Teleport(start);
+            // (같은 씬 안의 구간 이동은 지형이 그대로라 예전처럼 Begin 이 카드가 걷힐 때 옮긴다 — 카드가 막 켜질 때 자리가 튀어 보이지 않게)
+            // 2026-12-05: 나갔다 곧바로 돌아오면 앞 Open 의 전환이 씬을 켜 두어 이 Open 은 전환하지 않는다 — 그래도 옮겨야 한다
+            if (placePending)
+            {
+                placePending = false;
+                if (section == FlowSection.M2Incheon) ResetBoat();
+                var start = m2.StartOf(section);
+                if (start != null) player.Teleport(start);
+            }
             while (!revealed()) yield return null;
+            opening = false;
             run = null;
             Begin(section);
         }
@@ -113,7 +141,8 @@ namespace FiveRivers.Narrative
         // 읽어만 두고 켜지 않는다 (한 번에 하나 — 켜지 않은 읽기가 있으면 다른 씬 읽기 · 내리기가 그 뒤에 줄을 선다)
         void Preload(string scene)
         {
-            if (switching || preload != null || Loaded(scene) || !Application.CanStreamedLevelBeLoaded(scene)) return;
+            // 2026-12-06 (API 전체 소스 검토): 내리는 중에는 걸지 않는다 — 켜기 보류된 읽기가 있으면 뒤의 UnloadSceneAsync 가 끝나지 않아 unloading 이 굳는다
+            if (switching || unloading || preload != null || Loaded(scene) || !Application.CanStreamedLevelBeLoaded(scene)) return;
             if (!inMission) homeTerrain = Terrain.activeTerrain;
             preload = SceneManager.LoadSceneAsync(scene, LoadSceneMode.Additive);
             preloadName = scene;
@@ -154,6 +183,8 @@ namespace FiveRivers.Narrative
                 }
             if (!director.Flow.Section.IsMission2())   // 읽는 사이 시작 화면 등으로 나갔다 → 켜지 않는다 (내리기는 Leave 의 UnloadAll 이 switching 이 풀리길 기다렸다가 한다)
             {
+                var stray = PointsIn(target);
+                if (stray != null) stray.gameObject.SetActive(false);   // 내리기 전까지 다부동과 겹치지 않게
                 switching = false;
                 yield break;
             }
@@ -163,6 +194,7 @@ namespace FiveRivers.Narrative
             switching = false;
             if (m2 == null) yield break;
             m2.gameObject.SetActive(true);
+            placePending = true;
             // 다부동 지형을 끈다 → Terrain.activeTerrain 이 임무 지형이 된다
             if (homeTerrain != null && homeTerrain != m2.terrain) homeTerrain.gameObject.SetActive(false);
             m2.homeTerrain = homeTerrain;
@@ -181,9 +213,19 @@ namespace FiveRivers.Narrative
         void OnRetry(FlowCheckpoint checkpoint)
         {
             if (checkpoint != FlowCheckpoint.Mission2 || !inMission || switching || m2 == null) return;   // 씬 전환 중에는 다시 하지 않는다
-            if (card != null && card.Playing) return;   // 날짜 카드 아래에서 구간이 먼저 시작되지 않게 (카드가 걷히면 Open 이 연다)
+            if (opening) return;   // 날짜 카드가 걷히길 기다리는 중 — 카드가 걷히면 Open 이 그 구간을 처음부터 연다
             StopRun();
-            Begin(director.Flow.Section);   // 그 구간 시작 자리에서 다시
+            // 2026-12-05 (API 코드 리뷰): 한 프레임 미룬다 — EnemyDirector.OnRetry 의 ClearLiving 이 이 뒤에 돌면 방금 세운 적(가산 · 비행장)을 지워
+            // 구간이 바로 통과됐다 (두 구독의 순서는 Start 순서라 정해져 있지 않다)
+            run = StartCoroutine(RetryNextFrame(director.Flow.Section));
+        }
+
+        IEnumerator RetryNextFrame(FlowSection section)
+        {
+            yield return null;
+            while (card != null && card.Playing) yield return null;   // 카드가 걷히는 중이면 다 걷힌 뒤 (카드 아래에서 구간이 시작되지 않게)
+            run = null;
+            Begin(section);   // 그 구간 시작 자리에서 다시
         }
 
         void Leave()
@@ -198,6 +240,7 @@ namespace FiveRivers.Narrative
             if (m2 != null) m2.gameObject.SetActive(false);
             m2 = null;
             activeScene = null;
+            placePending = false;
             if (homeTerrain != null) homeTerrain.gameObject.SetActive(true);
             StartCoroutine(UnloadAll());
             // 시작 화면 뒤 다부동 참호로 (빈 하늘 아래로 떨어지지 않게)
@@ -208,16 +251,24 @@ namespace FiveRivers.Narrative
         // 임무 씬을 모두 내린다. 미리 읽던 것이 있으면 켠 뒤 내린다
         IEnumerator UnloadAll()
         {
-            while (switching) yield return null;
+            while (switching || unloading) yield return null;
             if (inMission) yield break;   // 기다리는 사이 임무가 다시 시작됐다 — 방금 켠 씬을 내리지 않는다
+            // 2026-12-05 (API 회귀 검토): 미리 읽기를 마저 켜는 몇 초 사이 임무가 다시 시작되면 SwitchTo 가 켠 씬을 이 뒤에서 내렸다 — 내리는 동안 SwitchTo 를 세운다
+            unloading = true;
             yield return FinishPreload();
             foreach (var s in Scenes)
-                if (Loaded(s)) SceneManager.UnloadSceneAsync(s);
+                if (!inMission && Loaded(s))
+                {
+                    var op = SceneManager.UnloadSceneAsync(s);
+                    while (op != null && !op.isDone) yield return null;
+                }
+            unloading = false;
         }
 
         void Begin(FlowSection section)
         {
             if (director.Flow.Section != section) return;
+            placePending = false;   // Begin 이 그 구간 시작 자리로 옮긴다
             ClearFoes();
             PlayerController.SpeedCap = 0f;
             if (section == FlowSection.M2Incheon) ResetBoat();   // 상륙정을 처음 자리로 (플레이어 자리가 배 안이다)
@@ -236,6 +287,7 @@ namespace FiveRivers.Narrative
         {
             if (run != null) StopCoroutine(run);
             run = null;
+            opening = false;
             player.Gate.Unblock(this);   // 사다리(Climb) 도중에 멈추면 입력 막힘이 남는다
         }
 
@@ -537,7 +589,7 @@ namespace FiveRivers.Narrative
             ObjectiveMarker.Clear();
             subtitles.Clear();
             var canvas = objective.GetComponentInParent<Canvas>();
-            if (canvas == null) { director.Flow.ReportGoalMet(FlowSection.M2Result); yield break; }
+            if (canvas == null) { yield return null; run = null; director.Flow.ReportGoalMet(FlowSection.M2Result); yield break; }   // 전환 알림 안에서 다음 전환을 일으키지 않게 한 프레임 뒤
             ending = new GameObject("Mission2Ending", typeof(RectTransform));
             var root = (RectTransform)ending.transform;
             root.SetParent(canvas.rootCanvas.transform, false);

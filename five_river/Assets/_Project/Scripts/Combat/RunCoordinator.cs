@@ -110,7 +110,8 @@ namespace FiveRivers.Combat
             }
             Fade = 1f;
             // 암전 중 구간 상한이나 전차 재시도가 먼저 처리됐으면 지난 사망을 다시 보고하지 않는다.
-            if (flow.Section == deathSection && flow.Checkpoints.Failures(checkpoint) == failuresAtDeath)
+            // 2026-12-05 (API 코드 리뷰): 암전 중 메뉴의 "체크포인트에서 다시"로 이미 되돌아갔으면(retried) 두 번 재시도하지 않는다
+            if (!retried && flow.Section == deathSection && flow.Checkpoints.Failures(checkpoint) == failuresAtDeath)
                 flow.ReportPlayerDied();
             // 8:15 이후 · 체크포인트 없는 구간이면 복구가 오지 않는다 → 그 자리에서 일으킨다
             if (!retried) health.Restore();

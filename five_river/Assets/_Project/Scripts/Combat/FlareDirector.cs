@@ -185,6 +185,7 @@ namespace FiveRivers.Combat
 
         public void ClearAll()
         {
+            StopAllCoroutines();   // 2026-12-05: 적 호루라기 · 함성(EnemyCall)이 재시도 · 시작 화면 뒤에 울리지 않게
             foreach (var f in flares)
                 if (f != null) Destroy(f.gameObject);
             flares.Clear();

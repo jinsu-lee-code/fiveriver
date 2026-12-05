@@ -64,7 +64,7 @@ namespace FiveRivers.Core
         {
             if (volume == null)
             {
-                var go = new GameObject("UserBrightness") { hideFlags = HideFlags.DontSave };
+                var go = new GameObject("UserBrightness");   // 2026-12-05: DontSave 는 에디터에서 플레이를 끝내도 지워지지 않아 밝기 볼륨이 쌓였다 (DontDestroyOnLoad 만으로 충분)
                 Object.DontDestroyOnLoad(go);
                 volume = go.AddComponent<Volume>();
                 volume.isGlobal = true;

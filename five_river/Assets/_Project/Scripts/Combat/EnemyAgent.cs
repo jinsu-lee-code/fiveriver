@@ -94,6 +94,7 @@ namespace FiveRivers.Combat
         float coverUntil;
         float standUntil;
         bool shotPending;
+        float baseSpeed;   // 생성 때 정한 전진 속도 (SpeedScale 포함)
         float deathTime;
 
         // The Mosin used to sit on a fixed chest socket, so it hung in the air when the rifleman crouched or fell.
@@ -567,7 +568,7 @@ namespace FiveRivers.Combat
             owner = director;
             config = waveConfig;
             health = config.health;
-            agent.speed = config.moveSpeed * (owner != null ? owner.SpeedScale() : 1f);
+            agent.speed = baseSpeed = config.moveSpeed * (owner != null ? owner.SpeedScale() : 1f);
             MoveToCover(cover);
         }
 
@@ -577,6 +578,7 @@ namespace FiveRivers.Combat
             if (owner != null) owner.ReleaseAim(this);
             Cover = cover;
             state = State.Advance;
+            shotPending = false;   // 2026-12-05: 일어서던 사격이 다음 엄폐에 닿는 프레임으로 넘어가 앉은 채 바로 쏘지 않게
             // 2026-12-02 (사진: 엄폐에서 나오자마자 멈춰 쐈다 — 엄폐 동안 사격 시간이 지나 있었다): 다시 달릴 때 새로 정한다
             if (config != null) nextAdvanceShot = Time.time + Random.Range(config.advanceFireMin, config.advanceFireMax) * 0.5f;
             advanceHaltUntil = 0f; advanceShotAt = -1f;
@@ -616,7 +618,7 @@ namespace FiveRivers.Combat
                     // 2026-12-02 (사진: 엄폐 0.6 m 앞에서 3.4 m/s 로 달리다 0.1초 안에 무릎 쏴로 뚝 바뀌었다): BrakeFrom(m) 앞부터 감속해 마지막 걸음은 BrakeSpeed
                     if (!agent.pathPending)
                     {
-                        float full = config.moveSpeed * (owner != null ? owner.SpeedScale() : 1f);
+                        float full = baseSpeed;   // 2026-12-05: 매 프레임 새 난수를 뽑아 속도가 떨리고 사람마다 준 차이가 사라졌다 — 생성 때 정한 값
                         agent.speed = Mathf.Lerp(Mathf.Min(BrakeSpeed, full), full, Mathf.SmoothStep(0f, 1f, (agent.remainingDistance - 0.6f) / (BrakeFrom - 0.6f)));
                     }
                     break;
