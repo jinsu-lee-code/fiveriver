@@ -63,8 +63,9 @@ namespace FiveRivers.Core
         FlowSection AfterAssault => IsExpanded ? FlowSection.Regroup : FlowSection.Silence;
         // 확장 흐름은 전차 뒤 능선 탈환 → 새벽 보충병 합류 → 결말 (결정 2026-11-09, GDD 머리말)
         FlowSection AfterTank => IsExpanded ? FlowSection.HillAssault : FlowSection.Dawn;
-        // 임무 2 는 차례대로, 결말 다음은 시작 화면
-        static FlowSection NextAfter(FlowSection s) => s.Mission2Next();
+        // 임무 2 는 차례대로, 결말 다음은 시작 화면.
+        // 2026-12-05 기획안 2.1판: 캠페인 차례(CampaignOrder)를 따르고 만들지 않은 구간은 건너뛴다 — 지금은 Mission2Next 와 같다
+        static FlowSection NextAfter(FlowSection s) => s.CampaignNext();
         public bool IsRunning => Section != FlowSection.Title;
         public double RunTime => clock.Elapsed;
         public double SectionTime => clock.Elapsed - sectionStart;
@@ -191,7 +192,7 @@ namespace FiveRivers.Core
                 case FlowSection.WestAssault: Enter(AfterWestAssault, TransitionReason.GoalMet); break;
                 case FlowSection.HillAssault: Enter(FlowSection.Dawn, TransitionReason.GoalMet); break;
                 case FlowSection.Dawn when IsExpanded: Enter(FlowSection.Result, TransitionReason.GoalMet); break;
-                case FlowSection.Result when IsExpanded: Enter(FlowSections.Mission2Entry, TransitionReason.GoalMet); break;   // 2026-12-02 임무 2 로 이어진다
+                case FlowSection.Result when IsExpanded: Enter(NextAfter(FlowSection.Result), TransitionReason.GoalMet); break;   // 2026-12-02 임무 2 로 이어진다 (12-05 캠페인 차례)
                 case FlowSection s when s.IsMission2(): Enter(NextAfter(s), TransitionReason.GoalMet); break;
                 case FlowSection.Silence:
                     if (silenceGoalAt < 0) silenceGoalAt = clock.Elapsed;
@@ -416,7 +417,7 @@ namespace FiveRivers.Core
                     Enter(FlowSection.Result, TransitionReason.SectionCap);
                     break;
                 case FlowSection.Result when IsExpanded:
-                    Enter(FlowSections.Mission2Entry, TransitionReason.SectionCap);
+                    Enter(NextAfter(FlowSection.Result), TransitionReason.SectionCap);
                     break;
                 case FlowSection s when s.IsMission2():
                     Enter(NextAfter(s), TransitionReason.SectionCap);

@@ -19,7 +19,8 @@ namespace FiveRivers.Tests
             Assert.AreEqual(FlowSections.Mission2Entry, order.First());
             Assert.AreEqual(order.Length, order.Distinct().Count());
             int max = Enum.GetValues(typeof(FlowSection)).Cast<int>().Max();
-            Assert.AreEqual((int)FlowSection.M2Incheon, max, "값은 끝에만 추가 — 인천(20)이 마지막 값");
+            Assert.AreEqual((int)FlowSection.M4Hill, max, "값은 끝에만 추가 — 12-05 인천 새 구간(21~26) 뒤가 끝");
+            Assert.AreEqual(20, (int)FlowSection.M2Incheon, "만든 인천 값은 그대로");
             for (int i = 0; i < order.Length; i++)
             {
                 Assert.IsTrue(order[i].IsMission2());
@@ -31,6 +32,39 @@ namespace FiveRivers.Tests
             Assert.AreEqual(8, FlowSection.M2Incheon.Mission2Index());
             Assert.IsFalse(FlowSection.Result.IsMission2());
             Assert.AreEqual(-1, FlowSection.HillAssault.Mission2Index());
+        }
+
+        // 2026-12-05 기획안 2.1판: 캠페인 차례. 새 구간을 만들기 전에는 지금 플레이 흐름(결과 → 인천 → … → 결말 → 시작 화면)과 똑같아야 한다
+        [Test]
+        public void Campaign_WithOnlyBuiltSections_MatchesTheCurrentMission2Path()
+        {
+            Assert.AreEqual(FlowSections.Mission2Entry, FlowSection.Result.CampaignNext());
+            foreach (var s in FlowSections.Mission2Order)
+                Assert.AreEqual(s.Mission2Next(), s.CampaignNext(), s.ToString());
+            Assert.AreEqual(FlowSection.Title, FlowSection.Title.CampaignNext());
+            Assert.AreEqual(FlowSection.Title, FlowSection.Dawn.CampaignNext(), "차례 밖 구간은 시작 화면");
+        }
+
+        [Test]
+        public void Campaign_OrderKeepsBuiltSectionsInPlaceAndWrapsIncheon()
+        {
+            var order = FlowSections.CampaignOrder;
+            Assert.AreEqual(order.Length, order.Distinct().Count());
+            Assert.AreEqual(FlowSection.Result, order.First());
+            Assert.AreEqual(FlowSection.M2Result, order.Last());
+            // 만든 구간의 상대 순서는 Mission2Order 와 같다
+            var built = order.Where(s => s.IsBuilt() && s != FlowSection.Result).ToArray();
+            CollectionAssert.AreEqual(FlowSections.Mission2Order, built);
+            // 인천 새 구간: 앞 2개(21 · 22) → 만든 20 → 뒤 4개(23~26) → 가산
+            int incheon = Array.IndexOf(order, FlowSection.M2Incheon);
+            CollectionAssert.AreEqual(new[] { FlowSection.M4Deck, FlowSection.M4Transfer }, order.Skip(incheon - 2).Take(2));
+            CollectionAssert.AreEqual(new[] { FlowSection.M4Beachhead, FlowSection.M4Rest, FlowSection.M4Streets, FlowSection.M4Hill, FlowSection.M2Gasan },
+                order.Skip(incheon + 1).Take(5));
+            foreach (var s in new[] { FlowSection.M4Deck, FlowSection.M4Transfer, FlowSection.M4Beachhead, FlowSection.M4Rest, FlowSection.M4Streets, FlowSection.M4Hill })
+            {
+                Assert.IsFalse(s.IsBuilt(), s + " 은 아직 씬이 없다");
+                Assert.IsFalse(s.IsMission2(), s + " 은 임무 2 문구 배열 칸에 들어가지 않는다");
+            }
         }
 
         [TestCase(FlowSection.M2Incheon, FlowCheckpoint.Mission2)]
