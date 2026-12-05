@@ -94,8 +94,14 @@ namespace FiveRivers.Narrative
         IEnumerator Open(FlowSection section, System.Func<bool> revealed)
         {
             string target = SceneFor(section);
-            if (activeScene != target || m2 == null) yield return SwitchTo(target);
+            // 2026-12-05 (API 코드 리뷰): 씬 전환은 run 과 따로 돌린다 — run 이 멈춰도(구간 이동 · 재시도 · 시작 화면) 전환은 끝까지 가서 switching 이 true 로 굳지 않게
+            while (switching) yield return null;
+            if (activeScene != target || m2 == null) yield return StartCoroutine(SwitchTo(target));
             if (m2 == null) { Debug.LogError($"[Mission2] {target} 씬에 Mission2Points 가 없다 — 메뉴 FiveRivers/Setup/Mission Scenes (Incheon + North, Graybox)", this); yield break; }
+            // 다부동 지형을 방금 껐다 — 날짜 카드가 걷힐 때까지 빈 하늘에서 떨어지지 않게 검은 화면 아래에서 먼저 옮긴다
+            if (section == FlowSection.M2Incheon) ResetBoat();
+            var start = m2.StartOf(section);
+            if (start != null) player.Teleport(start);
             while (!revealed()) yield return null;
             run = null;
             Begin(section);
@@ -146,6 +152,11 @@ namespace FiveRivers.Narrative
                     var op = SceneManager.UnloadSceneAsync(other);
                     while (op != null && !op.isDone) yield return null;
                 }
+            if (!director.Flow.Section.IsMission2())   // 읽는 사이 시작 화면 등으로 나갔다 → 켜지 않는다 (내리기는 Leave 의 UnloadAll 이 switching 이 풀리길 기다렸다가 한다)
+            {
+                switching = false;
+                yield break;
+            }
             activeScene = target;
             inMission = true;
             m2 = PointsIn(target);
@@ -169,7 +180,8 @@ namespace FiveRivers.Narrative
 
         void OnRetry(FlowCheckpoint checkpoint)
         {
-            if (checkpoint != FlowCheckpoint.Mission2 || !inMission) return;
+            if (checkpoint != FlowCheckpoint.Mission2 || !inMission || switching || m2 == null) return;   // 씬 전환 중에는 다시 하지 않는다
+            if (card != null && card.Playing) return;   // 날짜 카드 아래에서 구간이 먼저 시작되지 않게 (카드가 걷히면 Open 이 연다)
             StopRun();
             Begin(director.Flow.Section);   // 그 구간 시작 자리에서 다시
         }
@@ -197,6 +209,7 @@ namespace FiveRivers.Narrative
         IEnumerator UnloadAll()
         {
             while (switching) yield return null;
+            if (inMission) yield break;   // 기다리는 사이 임무가 다시 시작됐다 — 방금 켠 씬을 내리지 않는다
             yield return FinishPreload();
             foreach (var s in Scenes)
                 if (Loaded(s)) SceneManager.UnloadSceneAsync(s);
@@ -223,6 +236,7 @@ namespace FiveRivers.Narrative
         {
             if (run != null) StopCoroutine(run);
             run = null;
+            player.Gate.Unblock(this);   // 사다리(Climb) 도중에 멈추면 입력 막힘이 남는다
         }
 
         IEnumerator Section(FlowSection s)
@@ -477,7 +491,12 @@ namespace FiveRivers.Narrative
                     effects.Spawn(EffectKind.RocketExplosion, p, Quaternion.identity);
                     subtitles.Say(text.m2MineHit);
                     health.TakeDamage(1000f, p);
-                    while (true) yield return null;   // 쓰러짐 → 체크포인트(이 구간 시작)에서 다시 — OnRetry 가 이 코루틴을 멈추고 새로 연다
+                    // 쓰러짐 → 체크포인트(이 구간 시작)에서 다시 — OnRetry 가 이 코루틴을 멈추고 새로 연다.
+                    // 무적(SmokeRunner · 디버그)이라 살아 있으면 4초 뒤 시작 자리로 돌려 영원히 멈추지 않게 한다
+                    for (float until = Time.time + 4f; Time.time < until || health.Current <= 0f;) yield return null;   // 죽었으면 OnRetry 가 올 때까지 그대로
+                    player.Teleport(lane[0]);
+                    guideAt = 0f; warned = false;
+                    continue;
                 }
                 if (!smokeSaid && along > laneLength * 0.5f) { smokeSaid = true; subtitles.Say(text.m2MinesSmoke); }
                 Show(text.m2ObjMines, (guide != null ? guide.position : goal.position) + Vector3.up * 1.9f);

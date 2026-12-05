@@ -32,7 +32,7 @@ namespace FiveRivers.DebugTools
             FlowSection.Tutorial, FlowSection.Scout, FlowSection.Assault, FlowSection.Silence,
             FlowSection.Tank, FlowSection.AllySupport, FlowSection.Dawn, FlowSection.Result,
             // 임무 2 (2026-12-02)
-            FlowSection.M2Gasan, FlowSection.M2Road, FlowSection.M2Imjin, FlowSection.M2Armor,
+            FlowSection.M2Incheon, FlowSection.M2Gasan, FlowSection.M2Road, FlowSection.M2Imjin, FlowSection.M2Armor,
             FlowSection.M2Mines, FlowSection.M2Airfield, FlowSection.M2City, FlowSection.M2Result,
         };
 
