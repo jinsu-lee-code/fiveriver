@@ -135,7 +135,47 @@ namespace FiveRivers.Combat
         // the body is turned, the rifle is set from the shoulder toward what he aims at, and the hands follow it.
         public static bool ShoulderAim = true;
         public static float BladeYaw = 35f, ShoulderRate = 3f, HeadDown = 6f, HeadToStock = 8f, CheekAbove = 0.07f;
-        public static Vector3 ShoulderPocket = new Vector3(-0.035f, -0.03f, 0.05f);   // from the right shoulder joint, agent axes
+        // (2026-12-06, API lead review 3: the butt sat in front of the chest over the upper arm and the eye stood ~10 cm
+        // over the sights) butt-plate centre from the right upper-arm joint in the turned-in chest's axes: 4.5 cm in (the
+        // hollow under the collarbone), 1.5 cm down, 7.5 cm out (skin + tunic)
+        // (2026-12-07, API 5차 b) z 7.5 cm: 개머리판이 깃·어깨 속 17~23 mm(모신) / 29~30 mm(PPSh), 모든 표본.
+        // 어깨 앞으로 2 cm 낸다. PPSh 는 1 cm 더(개머리판과 올림이 더 높다)
+        public static Vector3 ShoulderPocket = new Vector3(-0.045f, -0.015f, 0.095f);
+        // (API 9차) SMG 옆 +0.75 cm, 9차 실측(뺨붙임 253표본): 얼굴 1.2 / 2.1 mm, 1mm초과 4정점, 눈 옆 -0.23 cm,
+        // 완전 견착 오른옆15초과 2.4 %, 전환 58 %. +1.5 cm(8차)는 눈 옆 -0.35, 완전 견착 10.7 %, 전환 76 % 로 거절.
+        // 744행 combY 는 .z 만 쓰므로 eyeAim 9.25 cm 는 그대로다
+        public static Vector3 SmgPocketShift = new Vector3(0.0075f, 0f, 0.01f);
+        // (API 9차) 소총은 6차 "앞 2 cm"를 되돌린 값, 8차 실측. 0(9차) 대비 얼굴 2.0 -> 0.3 / 3.9 -> 3.6 mm,
+        // 전환 오른옆 36 -> 16 %, 완전 견착 3 -> 1프레임. 비용 깃 +3.6, 오른팔 +1.6 mm(중앙)는 메시 최악값(SMG 25.4 / 19.3) 안.
+        // 소총 경로는 SmgPocketShift 를 읽지 않으므로 8차 소총 + 9차 SMG 조합이 유효하다
+        public static Vector3 RiflePocketShift = new Vector3(0f, 0f, -0.02f);
+        // (API 6차 b) 측정 전용: 주머니 옆 이동(가슴 축, m). 도구가 0 / (-0.015,0,0) / (+0.015,0,0) 으로 바꾼다. 기본 0
+        public static Vector3 PocketProbe = Vector3.zero;
+        public const float PocketZSolved = 0.075f;   // 뺨 자리(총 뒤 13 cm)를 잰 주머니
+        public static Vector3 EyeFromHead = new Vector3(0.032f, 0.07f, 0.085f);   // right eye from the head joint, agent axes
+        // how far the cheek weld may bend the head (each a total, degrees): chin tuck, neck, tilt toward the stock.
+        // Uncapped the loop buried the face in the rifle and laid the ear on the shoulder (2026-12-06 photos)
+        public static float HeadPitchMost = 15f, NeckPitchMost = 10f, HeadRollMost = 12f, NeckRollMost = 8f;
+        // the face looks along the barrel, at most this far below it (standing, the clip's bowed head plus the weld had
+        // him looking 58 degrees down at the ground); the eye still over the sights goes up with the rifle instead
+        public static bool LogSights;   // check runs: one line per weapon with its sight height
+        public static float FaceDownMost = 20f, RifleRaiseMost = 0.03f, RifleLowerMost = 0.02f;
+        // the PPSh's comb sits lower under its sights than the Mosin's: with the eye on the sights the mouth and chin went
+        // 8 mm into the wood (rifle raised 5.5 cm to get it there, API review 4). The eye aims this far above them instead
+        public static float SmgEyeAbove = 0.025f;   // combY 를 못 읽을 때만 쓰는 예비값
+        // SMG 눈 목표 = 뺨 자리 빗 윗면 + (EyeOverComb + SmgCombMargin).
+        // 6.25 cm: 소총 선 실측(눈 7.18 - 빗 0.93, 얼굴 중앙 1.1 mm). 0.8 cm: PPSh 는 같은 6.3 cm 에서 얼굴 최대 5.5 mm - 그 깊이 + 2.5 mm
+        // (API 6차 a) 0.008 -> 0.014: 주머니 고정 상태에서 눈 높이 = 얼굴 1:1. SMG 얼굴 최대 5.6 mm + 0.4 -> eyeAim 9.25 cm
+        public static float EyeOverComb = 0.0625f, SmgCombMargin = 0.014f;
+        // (API 6차 a) 소총: 주머니 2 cm 앞으로 얼굴이 빗 뒤(z -16.8)에 앉아 1.1 -> 2.3 mm, 최대 3.9. 2 mm 올린다
+        public static float RifleEyeLift = 0.002f;
+        public float EyeAimNow => eyeAim + (Smg ? 0f : RifleEyeLift / Mathf.Max(1e-4f, rifle.lossyScale.y));   // 측정 도구도 이 값과 비교
+        float weldSmooth; public static float WeldRate = 4f;
+        float weldHead, weldNeck, weldRifle, weldW;   // last frame's cheek weld: head / neck pitch (deg), rifle moved up (m) - check values
+        // and not off to the side of it: standing, the face looked 40 degrees right of the barrel (kneeling 3). Turned
+        // back to this, the neck taking 40 % of it
+        public static float FaceSideMost = 8f;
+        float sightY, combY, eyeAim; Vector3 eyeInHead, faceInHead; Transform rightEye;   // faceInHead: the face's front in the head (check values)
         Vector3 buttLocal;
         float shoulderTurn;
         Transform rightShoulder, bladeSpine, bladeChest, bladeNeck, bladeHead;
@@ -150,6 +190,106 @@ namespace FiveRivers.Combat
             var sum = Vector3.zero; int n = 0;
             foreach (var v in vs) { var p = toRifle.MultiplyPoint3x4(v); if (p.z < back + 0.015f) { sum += p; n++; } }
             return n > 0 ? sum / n : rifleCentreLocal + Vector3.back * 0.6f;
+        }
+
+        // the top of the sights in rifle space: the highest point between the grip and just ahead of the centre (the
+        // rear sight sits on the receiver there); the eye is brought onto it, so the cheek comes down on the comb
+        // once per mesh (every man of a type holds the same rifle the same way): a mass spawn walked every vertex per man
+        static readonly System.Collections.Generic.Dictionary<Mesh, float> sightTops = new System.Collections.Generic.Dictionary<Mesh, float>();
+
+        float SightTop(MeshFilter mesh)
+        {
+            if (sightTops.TryGetValue(mesh.sharedMesh, out float known)) return known;
+            float top = SightTopOf(mesh);
+            sightTops[mesh.sharedMesh] = top;
+            return top;
+        }
+
+        // the top of the comb where the cheek lies (13 cm behind the rifle's origin, on the middle line), rifle space - check value
+        // ahead: 주머니를 앞으로 낸 양(총 좌표). 그만큼 얼굴은 총 뒤쪽 빗에 닿는다
+        float CombTop(MeshFilter mesh, float ahead = 0f)
+        {
+            if (!mesh.sharedMesh.isReadable) return float.NaN;
+            var toRifle = rifle.worldToLocalMatrix * mesh.transform.localToWorldMatrix; float top = float.MinValue;
+            foreach (var v in mesh.sharedMesh.vertices) { var p = toRifle.MultiplyPoint3x4(v); if (p.z > -0.15f - ahead && p.z < -0.11f - ahead && Mathf.Abs(p.x - rifleCentreLocal.x) < 0.02f) top = Mathf.Max(top, p.y); }
+            return top > float.MinValue ? top : float.NaN;
+        }
+
+        float SightTopOf(MeshFilter mesh)
+        {
+            if (!mesh.sharedMesh.isReadable) return rifleCentreLocal.y + 0.03f;
+            var toRifle = rifle.worldToLocalMatrix * mesh.transform.localToWorldMatrix;
+            float from = rifleCentreLocal.z - GripBehindCentre, to = rifleCentreLocal.z + 0.1f, top = float.MinValue;
+            foreach (var v in mesh.sharedMesh.vertices) { var p = toRifle.MultiplyPoint3x4(v); if (p.z > from && p.z < to && Mathf.Abs(p.x - rifleCentreLocal.x) < 0.02f) top = Mathf.Max(top, p.y); }
+            return top > float.MinValue ? top : rifleCentreLocal.y + 0.03f;
+        }
+
+        // shouldered: the right eye onto the sight line, so the cheek comes down on the comb. The head tucks first, the
+        // neck takes what the head cannot, a roll puts the eye over the comb (2026-12-06, API lead review 3)
+        void SightOnStock(float w)
+        {
+            weldW = w;
+            if (bladeHead == null) return;
+            float aimY = EyeAimNow;
+            Vector3 Eye() => rightEye != null ? rightEye.position : bladeHead.TransformPoint(eyeInHead);
+            float headPitch = 0f, neckPitch = 0f, headRoll = 0f, neckRoll = 0f;
+            // turned about the rifle's own axes: the miss is measured in its space (in cover the body and the rifle point
+            // different ways)
+            var across = rifle.right; var along = rifle.forward;
+            // degrees the face looks below the barrel
+            float FaceDown() { var f = bladeHead.TransformDirection(faceInHead); return Mathf.Atan2(-Vector3.Dot(f, rifle.up), Vector3.Dot(f, along)) * Mathf.Rad2Deg; }
+            // turned off the barrel: back toward it about the body's up (before the eye is brought onto the sights)
+            {
+                var f = bladeHead.TransformDirection(faceInHead);
+                float side = Mathf.Atan2(Vector3.Dot(f, rifle.right), Vector3.Dot(f, along)) * Mathf.Rad2Deg;
+                float turn = (Mathf.Abs(side) > FaceSideMost ? side - Mathf.Sign(side) * FaceSideMost : 0f) * w;
+                if (turn != 0f)
+                {
+                    float n = bladeNeck != null ? turn * 0.4f : 0f;
+                    if (n != 0f) bladeNeck.rotation = Quaternion.AngleAxis(-n, transform.up) * bladeNeck.rotation;
+                    bladeHead.rotation = Quaternion.AngleAxis(-(turn - n), transform.up) * bladeHead.rotation;
+                }
+            }
+            // bowed further than that already (the clip): lifted, the head then the neck
+            float lift = (FaceDown() - FaceDownMost) * w;
+            if (lift > 0f)
+            {
+                float h = Mathf.Min(lift, HeadPitchMost); bladeHead.rotation = Quaternion.AngleAxis(-h, across) * bladeHead.rotation; headPitch -= h;
+                float n = bladeNeck != null ? Mathf.Min(lift - h, NeckPitchMost) : 0f;
+                if (n > 0f) { bladeNeck.rotation = Quaternion.AngleAxis(-n, across) * bladeNeck.rotation; neckPitch -= n; }
+            }
+            for (int k = 0; k < 12; k++)
+            {
+                var e = rifle.InverseTransformPoint(Eye());
+                float dy = (e.y - aimY) * rifle.lossyScale.y * w, dx = (e.x - rifleCentreLocal.x) * rifle.lossyScale.x * w;
+                if (Mathf.Abs(dy) < 0.002f && Mathf.Abs(dx) < 0.002f) break;
+                // the head first, either way; the neck takes what the head's cap leaves (lifting too: kneeling, the clip's
+                // bowed head put the face 2 cm into the wood and only the neck can bring it up far enough)
+                float rHead = Mathf.Max(0.05f, Vector3.Distance(bladeHead.position, Eye()));
+                bool headRoom = dy > 0f ? headPitch < HeadPitchMost - 0.05f : headPitch > -HeadPitchMost + 0.05f;
+                var pivot = headRoom || bladeNeck == null ? bladeHead : bladeNeck;
+                float r = pivot == bladeHead ? rHead : Mathf.Max(0.05f, Vector3.Distance(pivot.position, Eye()));
+                float pitch = Mathf.Clamp(dy / r * Mathf.Rad2Deg, -8f, 8f);
+                if (pitch > 0f) pitch = Mathf.Min(pitch, Mathf.Max(0f, FaceDownMost - FaceDown()));
+                if (pivot == bladeHead) { pitch = Mathf.Clamp(pitch, -HeadPitchMost - headPitch, HeadPitchMost - headPitch); headPitch += pitch; }
+                else { pitch = Mathf.Clamp(pitch, -NeckPitchMost - neckPitch, NeckPitchMost - neckPitch); neckPitch += pitch; }
+                pivot.rotation = Quaternion.AngleAxis(pitch, across) * pivot.rotation;   // + = eye down
+                // the tilt toward the comb the same way: the head, then the neck
+                bool rollRoom = dx > 0f ? headRoll < HeadRollMost - 0.05f : headRoll > -HeadRollMost + 0.05f;
+                var tilt = rollRoom || bladeNeck == null ? bladeHead : bladeNeck;
+                float rt = Mathf.Max(0.05f, Vector3.Distance(tilt.position, Eye()));
+                float roll = Mathf.Clamp(dx / rt * Mathf.Rad2Deg, -6f, 6f);
+                if (tilt == bladeHead) { roll = Mathf.Clamp(roll, -HeadRollMost - headRoll, HeadRollMost - headRoll); headRoll += roll; }
+                else { roll = Mathf.Clamp(roll, -NeckRollMost - neckRoll, NeckRollMost - neckRoll); neckRoll += roll; }
+                tilt.rotation = Quaternion.AngleAxis(roll, along) * tilt.rotation;   // + = eye left
+                if (Mathf.Abs(pitch) < 0.05f && Mathf.Abs(roll) < 0.05f) break;   // every cap reached
+            }
+            // the eye still above the sights: the rifle comes up to the cheek (the butt rides up in the shoulder). Below them
+            // (kneeling, head and neck both at their lift caps the eye stayed 2 cm low, the cheek in the wood): it goes down
+            float above = (rifle.InverseTransformPoint(Eye()).y - aimY) * rifle.lossyScale.y;
+            float move = above > 0f ? Mathf.Min(above, RifleRaiseMost) : above < -0.005f ? Mathf.Max(above, -RifleLowerMost) : 0f;
+            rifle.position += transform.up * move * w;
+            weldHead = headPitch; weldNeck = neckPitch; weldRifle = move * w; weldW = w;
         }
 
         // the body turned half right for the aim (spine and chest share it), the head turned back to the front and
@@ -210,6 +350,8 @@ namespace FiveRivers.Combat
             {
                 rifleCentreLocal = rifle.InverseTransformPoint(mesh.transform.TransformPoint(mesh.sharedMesh.bounds.center));
                 buttLocal = ButtPlate(mesh);
+                sightY = SightTop(mesh); combY = CombTop(mesh); eyeAim = sightY;
+                if (LogSights) Debug.Log($"[sight] {name} Mosin mesh={mesh.sharedMesh.name} readable={mesh.sharedMesh.isReadable} sightY={sightY * 100f:F2}cm combY={combY * 100f:F2}cm butt={buttLocal * 100f}");
             }
             if (animator != null && animator.isHuman)
             {
@@ -218,6 +360,14 @@ namespace FiveRivers.Combat
                 bladeChest = animator.GetBoneTransform(HumanBodyBones.Chest);
                 bladeNeck = animator.GetBoneTransform(HumanBodyBones.Neck);
                 bladeHead = animator.GetBoneTransform(HumanBodyBones.Head);
+                // the right eye: its bone if the avatar has one, else a fixed point in the head bound here in the prefab's
+                // own pose (bound in play it took whatever the clip did with the head that frame, per man)
+                rightEye = animator.GetBoneTransform(HumanBodyBones.RightEye);
+                if (bladeHead != null)
+                {
+                    eyeInHead = bladeHead.InverseTransformPoint(bladeHead.position + transform.TransformDirection(EyeFromHead));
+                    faceInHead = bladeHead.InverseTransformDirection(transform.forward);
+                }
             }
             if (rifle != null && rightHand != null)
             {
@@ -272,6 +422,7 @@ namespace FiveRivers.Combat
             shoulderTurn = Mathf.MoveTowards(shoulderTurn, ShoulderAim && shoulderUp ? 1f : 0f, Time.deltaTime * ShoulderRate);
             float shoulderW = Mathf.SmoothStep(0f, 1f, shoulderTurn) * (1f - Mathf.Max(RunCarryWeight(), crouchCarry));
             Blade(shoulderW);
+            float bladeW = shoulderW;   // how far the body has turned in (the carry hand-over below lifts only the rifle)
             // waiting at the cover: hunched behind it, muzzle down (2026-11-27); up again to fire
             hunch = EnemyPoseVariety.Ease(hunch, EnemyPoseVariety.KeepsLow(CoverHunch, state == State.Cover, Standing, shotPending), HunchRate, Time.deltaTime);
             float hunchW = Mathf.SmoothStep(0f, 1f, hunch) * (1f - Mathf.Max(RunCarryWeight(), crouchCarry));
@@ -309,26 +460,35 @@ namespace FiveRivers.Combat
             var gripLocal = rifleCentreLocal + Vector3.back * GripBehindCentre;
             rifle.SetPositionAndRotation(grip - rotation * Vector3.Scale(gripLocal, rifle.lossyScale), rotation);
             // shouldered: the butt-plate in the hollow of the right shoulder, the barrel toward what he aims at
+            if (shoulderW <= 0f) weldSmooth = 0f;   // off the shoulder: the next weld starts from nothing
             if (shoulderW > 0f && rightShoulder != null)
             {
-                var pocket = rightShoulder.position + transform.TransformDirection(ShoulderPocket);
+                var bladed = Quaternion.AngleAxis(BladeYaw * shoulderW, transform.up) * transform.rotation;   // chest axes after Blade
+                var pocket = rightShoulder.position + bladed * ((Smg ? ShoulderPocket + SmgPocketShift : ShoulderPocket + RiflePocketShift) + PocketProbe);
                 var to = (owner != null ? owner.AimPointFor(this) : pocket + transform.forward * 10f) - pocket;
                 var aimRotation = to.sqrMagnitude > 0.01f ? Quaternion.LookRotation(to, transform.up) : transform.rotation;
                 if (hunchW > 0f) aimRotation = Quaternion.AngleAxis(HunchMuzzle * hunchW, transform.right) * aimRotation; // low ready while he waits
                 var shouldered = pocket - aimRotation * Vector3.Scale(buttLocal, rifle.lossyScale);
                 rotation = Quaternion.Slerp(rifle.rotation, aimRotation, shoulderW);
                 rifle.SetPositionAndRotation(Vector3.Lerp(rifle.position, shouldered, shoulderW), rotation);
-                // the cheek on the stock, not in it: kneeling, the clip's bowed head came down 2-5 cm over the axis
-                // and the face went 2 cm into the wood (standing, at 7 cm, it lies on it). The neck lifts until it is.
+                // the cheek on the stock: the eye is brought onto the sights (down, or up where the clip's bowed head was
+                // already too low and the face went into the wood)
                 if (bladeNeck != null && bladeHead != null)
-                    for (int k = 0; k < 12 && rifle.InverseTransformPoint(bladeHead.position).y < CheekAbove * shoulderW; k++)
-                        bladeNeck.rotation = Quaternion.AngleAxis(-3f, transform.right) * bladeNeck.rotation;
+                {
+                    // waiting hunched behind cover, muzzle down: no weld (API review 3b). The weight moves at most 0-1 in a
+                    // quarter second: hunchW and the shouldering can jump in a frame and the eye jumped up to 10 cm with them
+                    weldSmooth = Mathf.MoveTowards(weldSmooth, shoulderW * (1f - hunchW), Time.deltaTime * WeldRate);
+                    SightOnStock(Mathf.Min(weldSmooth, shoulderW));
+                }
             }
             // muzzle flash and shot origin follow the barrel end
             if (muzzle != null) muzzle.SetPositionAndRotation(rifle.TransformPoint(rifleCentreLocal + Vector3.forward * (Smg ? smgMuzzleAhead : MuzzleAhead)), rotation);
             // support hand under the fore-end, palms onto the wood, fingers closed round it. First only while running;
             // seen close in the flare sequence the aiming clips also left the support hand open and floating under
             // the rifle (2026-11-13), so the hands now always hold it while he is alive.
+            // the halted shot waits for the whole shouldering: the rifle in the pocket and the body turned in (2026-12-06,
+            // API lead review 1: the hand-over put the rifle up at once while the body still turned for ~0.4 s)
+            shoulderNow = Mathf.Min(shoulderW, bladeW);
             if (handIK != null) { handIK.Shoulder = shoulderW; handIK.Shape(1f, 1f - Mathf.Max(carry, crouchCarry), crouchCarry); }
         }
 
@@ -563,6 +723,7 @@ namespace FiveRivers.Combat
         public void ArmWithSmg(GameObject model)
         {
             if (Smg || rifle == null || model == null) return;
+            var mosinMeshes = rifle.GetComponentsInChildren<MeshFilter>(true);   // PPSh 를 붙이기 전: 오른손 보정 비교용
             foreach (var r in rifle.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = true;
             var smg = Instantiate(model, rifle);
             smg.name = "SMG_PPSh41";
@@ -580,7 +741,63 @@ namespace FiveRivers.Combat
                 }
             }
             if (front > float.MinValue) smgMuzzleAhead = front - rifleCentreLocal.z;
+            // the cheek and the butt go onto the PPSh's own sights and butt-plate, not the hidden Mosin's (API review 3, 4: the
+            // eye was being brought onto the Mosin's rear sight)
+            foreach (var mf in smg.GetComponentsInChildren<MeshFilter>())
+            {
+                if (mf.sharedMesh == null) continue;
+                float sy = Mathf.Max(1e-4f, rifle.lossyScale.y);
+                buttLocal = ButtPlate(mf); sightY = SightTop(mf);
+                combY = CombTop(mf, (ShoulderPocket.z + SmgPocketShift.z - PocketZSolved) / sy);
+                // (API 5차 a) 가늠자 + 상수가 아니라 뺨 자리 빗 기준: 같은 눈-빗 거리에서 PPSh 얼굴이 더 들어갔다
+                eyeAim = float.IsNaN(combY) ? sightY + SmgEyeAbove / sy : Mathf.Max(sightY, combY + (EyeOverComb + SmgCombMargin) / sy);
+                if (LogSights) Debug.Log($"[sight] {name} PPSh mesh={mf.sharedMesh.name} readable={mf.sharedMesh.isReadable} sightY={sightY * 100f:F2}cm combY={combY * 100f:F2}cm eyeAim={eyeAim * 100f:F2}cm butt={buttLocal * 100f}");
+                break;
+            }
             Smg = true;
+            if (handIK != null) { handIK.SupportShift = SmgSupportShift; handIK.TriggerShift = TriggerShiftFor(mosinMeshes, smg.GetComponentsInChildren<MeshFilter>()); }
+        }
+        // the Mosin's fore-end grip put the PPSh support palm 6-7 mm into the drum's front rim (API review 6, measured; 3.5 cm left 3 mm)
+        public static Vector3 SmgSupportShift = new Vector3(0f, 0f, 0.045f);
+        // (API 5차 c) RightAim 은 모신 손목에서 풀었다. PPSh 손목이 손이 쥐는 자리에서 더 두꺼워 손이 16 mm 나무 속.
+        // 게임 쪽 보정: 손목 단면 가운데→손목 방향으로, PPSh 표면이 모신보다 더 나온 만큼 손을 민다. 정식 재풀이는 다음 작업.
+        public static Vector3 SmgTriggerShift = Vector3.zero;   // 0 이 아니면 이 값을 그대로 쓴다(총 좌표, m)
+        public static float SmgTriggerShiftLeast = 0.008f, SmgTriggerShiftMost = 0.03f;
+        // (API 6차 c) 메시 비교 (0.97,-0.62) cm 로 16.1 -> 11.4 mm (0.41 mm/mm, 방향 틀림). 같은 정점·평면으로 푼 바깥 법선 (0.84, 0.55),
+        // 최대 11.7 -> 1 mm 에 10.7 mm 더 -> 합계 (1.87, -0.03) cm
+        public static Vector3 SmgTriggerShiftSolved = new Vector3(0.0187f, 0f, 0f);
+        Vector3 TriggerShiftFor(MeshFilter[] mosin, MeshFilter[] ppsh)
+        {
+            if (SmgTriggerShift != Vector3.zero) return SmgTriggerShift;
+            var w = EnemyGrips.RightAim.Wrist;
+            float z0 = w.z - 0.02f, z1 = w.z + 0.06f;   // 손목 관절 뒤 2 cm ~ 손바닥 앞 6 cm
+            Vector2 lo = new Vector2(float.MaxValue, float.MaxValue), hi = -lo;
+            foreach (var p in Slab(mosin, z0, z1)) { lo = Vector2.Min(lo, p); hi = Vector2.Max(hi, p); }
+            if (lo.x > hi.x) { if (LogSights) Debug.Log($"[grip] {name} no Mosin section"); return Vector3.zero; }
+            var mid = (lo + hi) * 0.5f;
+            var dir = new Vector2(w.x, w.y) - mid;
+            dir = dir.sqrMagnitude > 2.5e-5f ? dir.normalized : new Vector2(0.7071f, -0.7071f);
+            float Reach(MeshFilter[] mfs)
+            {
+                float r = float.MinValue;
+                foreach (var p in Slab(mfs, z0, z1)) if ((p - mid).sqrMagnitude < 0.0025f) r = Mathf.Max(r, Vector2.Dot(p - mid, dir));   // 손목 5 cm 안(드럼·방아쇠울 제외)
+                return r;
+            }
+            float a = Reach(mosin), b = Reach(ppsh);
+            var shift = a > float.MinValue && b > float.MinValue && b > a ? new Vector3(dir.x, dir.y, 0f) * (b - a) : Vector3.zero;
+            bool used = shift.magnitude >= SmgTriggerShiftLeast && shift.magnitude <= SmgTriggerShiftMost;
+            if (LogSights) Debug.Log($"[grip] {name} wrist={w * 100f} mid={mid * 100f} dir={dir} mosin={a * 100f:F2}cm ppsh={b * 100f:F2}cm shift={shift * 100f} used={used}");
+            if (LogSights) Debug.Log($"[grip] {name} solved={SmgTriggerShiftSolved * 100f} (mesh value logged only)");
+            return SmgTriggerShiftSolved;
+        }
+        System.Collections.Generic.IEnumerable<Vector2> Slab(MeshFilter[] mfs, float z0, float z1)
+        {
+            foreach (var mf in mfs)
+            {
+                if (mf == null || mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue;
+                var m = rifle.worldToLocalMatrix * mf.transform.localToWorldMatrix;
+                foreach (var v in mf.sharedMesh.vertices) { var p = m.MultiplyPoint3x4(v); if (p.z >= z0 && p.z <= z1) yield return new Vector2(p.x, p.y); }
+            }
         }
         float smgMuzzleAhead = MuzzleAhead;
 
@@ -716,14 +933,18 @@ namespace FiveRivers.Combat
         float nextAdvanceShot = -1f, advanceHaltUntil, advanceShotAt = -1f, advanceHaltAt = -99f;
         // 2026-12-02 (사진: 달리는 다리 그대로 허리춤에서 쏘고, 멈춘 동안 다리가 제자리에서 뛰고, 플레이어 쪽으로 한 프레임만 돌았다):
         // 멈추면 서서 겨누는 동작으로 넘어가(ApplyPose) 매 프레임 플레이어 쪽으로 돌며 총을 어깨에 올리고 AdvanceRaise 초에 쏜다.
-        public static float AdvanceRaise = 0.45f, AdvanceAimBlend = 0.25f;
+        public static float AdvanceRaise = 0.45f, AdvanceAimBlend = 0.25f, ShotWaitMost = 0.6f;
+        float shoulderNow;   // how far the rifle was in the shoulder last frame (what the hand IK got)
         bool Halted => state == State.Advance && advanceHaltUntil > Time.time;
         void UpdateAdvanceFire()
         {
             if (advanceHaltUntil > 0f)
             {
                 FacePlayer();
-                if (advanceShotAt > 0f && Time.time >= advanceShotAt) { advanceShotAt = -1f; if (!owner.HoldFire) Shoot(); }
+                // 2026-12-06 (API 리드 검수: 견착이 끝나기 전에 쏘기 시작했다): 개머리판이 어깨에 닿을 때까지 사격을 미루고, 미룬 만큼 멈춤도 늘린다
+                if (advanceShotAt > 0f && Time.time >= advanceShotAt && ShoulderAim && shoulderNow < 0.98f && Time.time - advanceShotAt < ShotWaitMost)
+                    advanceHaltUntil += Time.deltaTime;
+                else if (advanceShotAt > 0f && Time.time >= advanceShotAt) { advanceShotAt = -1f; if (!owner.HoldFire) Shoot(); }
                 if (Time.time < advanceHaltUntil) return;
                 advanceHaltUntil = 0f;
                 if (agent != null && agent.isOnNavMesh) agent.isStopped = false;

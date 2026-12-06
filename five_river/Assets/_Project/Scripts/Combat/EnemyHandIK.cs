@@ -161,19 +161,31 @@ namespace FiveRivers.Combat
             // (2026-11-23) straight from one hold to the other the ball of the thumb went up to 9 mm through the small
             // of the stock on the way: half way it stands this far out and back (rifle space), 2 mm
             var rightWay = TriggerClear * Mathf.Sqrt(Mathf.Clamp01(4f * shouldered * (1f - shouldered)));
-            var rightAt = rifle.TransformPoint(Vector3.Lerp(carried.Wrist, aimed.Wrist, shouldered) + rightWay);
+            var rightAt = rifle.TransformPoint(Vector3.Lerp(carried.Wrist, aimed.Wrist + TriggerShift, shouldered) + rightWay);
             var rightTurn = rifle.rotation * Quaternion.Slerp(carried.Turn, aimed.Turn, shouldered);
             var rightElbow = body.TransformDirection(Vector3.Slerp(carried.Elbow, aimed.Elbow, shouldered));
             // (2026-12-06, "달릴 때 손 고쳐"): carried, the rifle rocks with the stride and his shoulder moves up to 5 cm in its
             // space, so the fixed elbow hint left the trigger wrist bent -27 / -23 degrees on average (solved -20 / -16, up to
             // 49 on a stride). The elbow is swung each frame to where the forearm comes in along the solved line from the hand
             // (the only freedom left: wrist place and hand turn stay); shouldered, the hold's own hint as before.
-            if (FollowForearm && shouldered < 1f)
+            // (2026-12-06 pm) shouldered as well: with the butt moved into the pocket the shoulder is not where the hold was
+            // solved, and the fixed hint left the wrist bent 17 degrees sideways (limit 15). The lowering is the carry's only.
+            // (API 9차) 전환 A/B 종료: 끄면 소총 73/88 %, SMG 95/95 % 로 켰을 때보다 매번 나빠 항상 켠다.
+            // 남은 전환 오른옆은 견착 오목이 손 자세를 풀었던 자리에서 벗어난 양을 따른다
+            // (소총 앞 2 cm: 16 -> 36 %, SMG 옆 0.75 -> 1.5 cm: 58 -> 76 %) -> 다음 작업에서 견착 손 자세를 다시 푼다
+            if (FollowForearm)
             {
                 var foreLocal = Vector3.Slerp(Quaternion.Inverse(carried.Turn) * carried.Fore, Quaternion.Inverse(aimed.Turn) * aimed.Fore, shouldered);
                 var elbowAt = rightAt - rightTurn * foreLocal.normalized * Vector3.Distance(rightFore.position, rightHand.position);
                 var follow = elbowAt - rightUpper.position;
-                if (follow.sqrMagnitude > 1e-6f) rightElbow = Vector3.Slerp(follow.normalized, rightElbow.normalized, shouldered);
+                if (follow.sqrMagnitude > 1e-6f)
+                {
+                    // swung down toward the body as far as the wrist allows (2026-12-06, see LowerTriggerElbow)
+                    var lowered = shouldered < 1f ? LowerTriggerElbow(rightAt, rightTurn * foreLocal.normalized, elbowAt, body) : follow;
+                    // (API 5차 d) 끄면 선 운반(low 0)은 내림 없이 아래팔 선 그대로, 웅크려 달리기 가중치만큼만 내린다
+                    if (!LowerElbowStanding) lowered = Vector3.Slerp(follow.normalized, lowered.normalized, low);
+                    rightElbow = Vector3.Slerp(lowered.normalized, follow.normalized, shouldered);
+                }
             }
             TriggerShort = Place(rightUpper, rightFore, rightHand, rightAt, rightTurn, rightElbow, weight);
             for (int i = 0; i < rightJoints.Length; i++)
@@ -189,7 +201,7 @@ namespace FiveRivers.Combat
             // (2026-12-06: standing it cupped the magazine from below like a pistol's support hand, so on the way there it
             // also dropped MagazineClear to pass the magazine - both gone, it only slides along the fore-end now)
             EnemyGrips.Hold run = EnemyGrips.LeftRun, stand = EnemyGrips.LeftStand, knee = EnemyGrips.LeftKneel, across = EnemyGrips.LeftLow;
-            var leftAt = rifle.TransformPoint(Vector3.Lerp(Vector3.Lerp(run.Wrist, Vector3.Lerp(stand.Wrist, knee.Wrist, kneel), aim), across.Wrist, low));
+            var leftAt = rifle.TransformPoint(Vector3.Lerp(Vector3.Lerp(run.Wrist, Vector3.Lerp(stand.Wrist, knee.Wrist, kneel), aim), across.Wrist, low) + SupportShift);
             var leftTurn = rifle.rotation * Mix(run.Turn, stand.Turn, knee.Turn, across.Turn, aim, kneel, low);
             var leftElbow = body.TransformDirection(Vector3.Lerp(Vector3.Lerp(run.Elbow, Vector3.Lerp(stand.Elbow, knee.Elbow, kneel), aim), across.Elbow, low));
             leftAt = SlideIntoReach(leftAt);
@@ -229,13 +241,100 @@ namespace FiveRivers.Combat
             }
 
             TriggerWristBend = Bend(rightFore, rightHand, rightJoints[6]);
+            {
+                var idealFore = rightTurn * Vector3.Slerp(Quaternion.Inverse(carried.Turn) * carried.Fore, Quaternion.Inverse(aimed.Turn) * aimed.Fore, shouldered).normalized;
+                WristSplit(idealFore, (rightHand.position - rightFore.position).normalized, out float flexNow, out float sideNow);
+                TriggerWristFlex = flexNow; TriggerWristSide = sideNow;
+            }
             SupportWristBend = Bend(leftFore, leftHand, leftJoints[6]);
         }
+
+        // (2026-12-06, API review 4-7) RightCarry was solved again on the crouched run's samples only; standing (the Run
+        // clip of the retreat, Walk) its arm swings differently. The crouched carry goes by the crouch weight, the standing
+        // one keeps the hold from before (a9620bd) until it is solved on its own samples.
+        // (API 5차) 운반 손 게이트 삭제: 켬/끔 Run 손목 초과 44% / 41%, 효과 없음
+        public Vector3 TriggerShift;                      // 총 좌표, 견착 hold 에만 (PPSh: EnemyAgent.TriggerShiftFor)
+        public static bool LowerElbowStanding = true;     // 측정: 끔 = 선 운반에서 팔꿈치 내림 없음
+        // the trigger hand's carry before the crouched-run solve (a9620bd): wrist bent +2, sideways +0 degrees
+        static readonly EnemyGrips.Hold RightCarryStanding = new EnemyGrips.Hold(
+            new Vector3(0.05779f, 0.02286f, -0.00385f), new Quaternion(-0.578084f, 0.412576f, 0.694018f, -0.118062f),
+            new Vector3(0.864f, 0.2781f, -0.4197f), new Vector3(-0.24709f, -0.92135f, 0.30011f), new[]
+            {
+                new Quaternion(0.375726f, -0.372956f, 0.530253f, 0.662243f),
+                new Quaternion(0.309913f, -0.279541f, -0.434521f, 0.798124f),
+                new Quaternion(0.176411f, 0.059726f, -0.33071f, 0.925172f),
+                new Quaternion(0.359647f, -0.112669f, -0.250811f, 0.891658f),
+                new Quaternion(0.84656f, 0.108963f, 0.121069f, 0.506759f),
+                new Quaternion(0.209384f, 0.036242f, 0.036955f, 0.976463f),
+                new Quaternion(0.289272f, -0.050491f, -0.098616f, 0.950814f),
+                new Quaternion(0.736202f, 0.098637f, 0.156016f, 0.651104f),
+                new Quaternion(0.548033f, -0.023395f, 0.032981f, 0.835479f),
+                new Quaternion(0.171824f, -0.039597f, 0.036621f, 0.98365f),
+                new Quaternion(0.854138f, 0.060837f, 0.181549f, 0.483516f),
+                new Quaternion(0.818567f, 0.024579f, 0.092448f, 0.56639f),
+                new Quaternion(0.211251f, -0.1451f, 0.029981f, 0.966137f),
+                new Quaternion(0.856695f, -0.185222f, 0.189436f, 0.442583f),
+                new Quaternion(0.641356f, -0.014769f, 0.13546f, 0.755047f),
+            });
+
+        // rifle space: the support hand moved from where it holds the Mosin's fore-end (the PPSh: ahead, off the drum's rim)
+        public Vector3 SupportShift;
 
         // How far the support wrist may bend (degrees, forearm to hand) before the hand is turned back; 180 = off
         public static float SupportBendMost = 24f;
 
         static Vector3 ForeInHand(EnemyGrips.Hold hold) => Quaternion.Inverse(hold.Turn) * hold.Fore;
+
+        // (2026-12-06, API lead review 2: carried, the trigger elbow stood high and out beside him, 12 cm under the
+        // shoulder and 19 cm out) The elbow is swung round the shoulder-wrist line toward CarryElbowPull in steps, while
+        // the wrist stays inside the budget, until it is CarryElbowLow under the shoulder.
+        public static float TriggerFlexMost = 20f, TriggerSideMost = 11f;   // under the 25 / 15 limits (IK residual + rock)
+        public static float CarryElbowLow = -0.14f;                         // elbow below the shoulder, metres: low enough (RightCarry is solved to ~-0.155, grip_carry_robust.py --low=-0.16 --fl=16; the rule only catches a stride that lifts it)
+        public static Vector3 CarryElbowPull = new Vector3(-0.5f, -1f, 0f); // body space: down and in
+        public static int CarryElbowSteps = 8;
+        public static float CarryElbowSwingMost = 60f;
+        public float TriggerWristFlex { get; private set; }   // degrees off the hold's forearm line (check values)
+        public float TriggerWristSide { get; private set; }
+        public float TriggerElbowSwing { get; private set; }  // degrees the elbow was swung down (check values)
+
+        // palm normal taken as the rifle's right axis (front/back = about the knuckle line, side = about the palm normal)
+        void WristSplit(Vector3 ideal, Vector3 fore, out float flex, out float side)
+        {
+            var n = rifle.right;
+            side = Mathf.Abs(Vector3.SignedAngle(Vector3.ProjectOnPlane(ideal, n), Vector3.ProjectOnPlane(fore, n), n));
+            var k = Vector3.Cross(n, ideal).normalized;
+            flex = Mathf.Abs(Vector3.SignedAngle(Vector3.ProjectOnPlane(ideal, k), Vector3.ProjectOnPlane(fore, k), k));
+        }
+
+        // returns the shoulder-to-elbow hint; unchanged (elbowAt) when no step fits the wrist
+        Vector3 LowerTriggerElbow(Vector3 wrist, Vector3 ideal, Vector3 elbowAt, Transform body)
+        {
+            var s = rightUpper.position;
+            float a = Vector3.Distance(s, rightFore.position), b = Vector3.Distance(rightFore.position, rightHand.position);
+            var sw = wrist - s;
+            float d = Mathf.Clamp(sw.magnitude, Mathf.Abs(a - b) + 1e-3f, a + b - 1e-3f);
+            var u = sw.normalized;
+            float x = (a * a - b * b + d * d) / (2f * d), r = Mathf.Sqrt(Mathf.Max(0f, a * a - x * x));
+            var c = s + u * x;
+            var e0 = Vector3.ProjectOnPlane(elbowAt - c, u);
+            var pull = Vector3.ProjectOnPlane(body.TransformDirection(CarryElbowPull), u);
+            TriggerElbowSwing = 0f;
+            var best = elbowAt - s;
+            if (r < 1e-3f || e0.sqrMagnitude < 1e-8f || pull.sqrMagnitude < 1e-8f) return best;
+            // already low enough: left where the hold puts it (swung on top of the re-solved carry, the wrist bent back 37 degrees)
+            if (Vector3.Dot(elbowAt - s, body.up) <= CarryElbowLow) return best;
+            float total = Mathf.Clamp(Vector3.SignedAngle(e0, pull, u), -CarryElbowSwingMost, CarryElbowSwingMost);
+            for (int i = 1; i <= CarryElbowSteps; i++)
+            {
+                float t = total * i / CarryElbowSteps;
+                var e = c + Quaternion.AngleAxis(t, u) * e0.normalized * r;
+                WristSplit(ideal, (wrist - e).normalized, out float flex, out float side);
+                if (flex > TriggerFlexMost || side > TriggerSideMost) break;
+                best = e - s; TriggerElbowSwing = t;
+                if (Vector3.Dot(e - s, body.up) <= CarryElbowLow) break;
+            }
+            return best;
+        }
 
         static Quaternion Mix(Quaternion run, Quaternion stand, Quaternion knee, Quaternion across, float aim, float kneel, float low)
         {

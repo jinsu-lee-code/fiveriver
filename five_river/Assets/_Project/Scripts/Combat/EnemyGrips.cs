@@ -19,48 +19,48 @@ namespace FiveRivers.Combat
             { Wrist = wrist; Turn = turn; Elbow = elbow; Fore = fore; Fingers = fingers; }
         }
 
-        // wrist bent +2, sideways +0 degrees
+        // wrist bent -16, sideways +7 degrees
         public static readonly Hold RightCarry = new Hold(
-            new Vector3(0.05779f, 0.02286f, -0.00385f), new Quaternion(-0.578084f, 0.412576f, 0.694018f, -0.118062f),
-            new Vector3(0.864f, 0.2781f, -0.4197f), new Vector3(-0.24709f, -0.92135f, 0.30011f), new[]
+            new Vector3(0.04457f, 0.00895f, -0.02035f), new Quaternion(-0.554459f, 0.350425f, 0.699217f, -0.284383f),
+            new Vector3(0.2395f, 0.1188f, -0.9636f), new Vector3(0.40529f, -0.84958f, 0.33758f), new[]
             {
-                new Quaternion(0.375726f, -0.372956f, 0.530253f, 0.662243f),
-                new Quaternion(0.309913f, -0.279541f, -0.434521f, 0.798124f),
-                new Quaternion(0.176411f, 0.059726f, -0.33071f, 0.925172f),
-                new Quaternion(0.359647f, -0.112669f, -0.250811f, 0.891658f),
-                new Quaternion(0.84656f, 0.108963f, 0.121069f, 0.506759f),
-                new Quaternion(0.209384f, 0.036242f, 0.036955f, 0.976463f),
-                new Quaternion(0.289272f, -0.050491f, -0.098616f, 0.950814f),
-                new Quaternion(0.736202f, 0.098637f, 0.156016f, 0.651104f),
-                new Quaternion(0.548033f, -0.023395f, 0.032981f, 0.835479f),
-                new Quaternion(0.171824f, -0.039597f, 0.036621f, 0.98365f),
-                new Quaternion(0.854138f, 0.060837f, 0.181549f, 0.483516f),
-                new Quaternion(0.818567f, 0.024579f, 0.092448f, 0.56639f),
-                new Quaternion(0.211251f, -0.1451f, 0.029981f, 0.966137f),
-                new Quaternion(0.856695f, -0.185222f, 0.189436f, 0.442583f),
-                new Quaternion(0.641356f, -0.014769f, 0.13546f, 0.755047f),
+                new Quaternion(0.411751f, -0.445743f, 0.554698f, 0.569284f),
+                new Quaternion(0.311525f, -0.280288f, -0.437573f, 0.795563f),
+                new Quaternion(0.177424f, 0.05908f, -0.332195f, 0.924487f),
+                new Quaternion(0.55255f, -0.141585f, -0.18281f, 0.800764f),
+                new Quaternion(0.609278f, 0.073311f, 0.08583f, 0.784881f),
+                new Quaternion(0.177149f, 0.03068f, 0.033282f, 0.983143f),
+                new Quaternion(0.553879f, -0.164447f, -0.150885f, 0.802127f),
+                new Quaternion(0.44319f, 0.0842f, 0.10454f, 0.886321f),
+                new Quaternion(0.504575f, -0.032692f, 0.0273f, 0.862316f),
+                new Quaternion(0.562805f, -0.024603f, 0.107796f, 0.819161f),
+                new Quaternion(0.625975f, 0.074529f, 0.12412f, 0.766286f),
+                new Quaternion(0.578008f, -0.044749f, 0.058468f, 0.812703f),
+                new Quaternion(0.333152f, -0.125626f, 0.147035f, 0.922826f),
+                new Quaternion(0.713767f, -0.138723f, 0.150777f, 0.669745f),
+                new Quaternion(0.54643f, -0.005212f, 0.105218f, 0.830853f),
             });
 
-        // wrist bent +21, sideways +3 degrees
+        // wrist bent +11, sideways +13 degrees
         public static readonly Hold RightAim = new Hold(
-            new Vector3(0.05841f, -0.05603f, -0.08919f), new Quaternion(-0.351048f, 0.812383f, 0.431336f, -0.175351f),
-            new Vector3(0.9525f, -0.2661f, -0.1482f), new Vector3(-0.6885f, 0.20325f, 0.69617f), new[]
+            new Vector3(0.0556f, -0.06843f, -0.0888f), new Quaternion(-0.244517f, 0.853294f, 0.448648f, -0.104002f),
+            new Vector3(0.8808f, -0.3906f, -0.2675f), new Vector3(-0.45144f, 0.28813f, 0.8445f), new[]
             {
-                new Quaternion(0.266565f, 0.071677f, 0.375461f, 0.88478f),
-                new Quaternion(0.281674f, -0.266059f, -0.381514f, 0.839237f),
-                new Quaternion(0.068719f, 0.124565f, -0.171296f, 0.974894f),
-                new Quaternion(-0.214267f, -0.047828f, -0.226114f, 0.949039f),
-                new Quaternion(0.311482f, 0.030818f, 0.042179f, 0.948815f),
-                new Quaternion(0.240345f, 0.041584f, 0.040468f, 0.968952f),
-                new Quaternion(0.097123f, -0.105756f, -0.312911f, 0.938866f),
-                new Quaternion(0.538547f, 0.089859f, 0.121703f, 0.828904f),
-                new Quaternion(0.507631f, -0.032051f, 0.027697f, 0.860532f),
-                new Quaternion(0.042592f, -0.087669f, -0.183771f, 0.978125f),
-                new Quaternion(0.644261f, 0.073916f, 0.128578f, 0.750288f),
-                new Quaternion(0.638457f, -0.029642f, 0.066753f, 0.766184f),
-                new Quaternion(0.038527f, -0.100175f, 0.018597f, 0.99405f),
-                new Quaternion(0.727687f, -0.142982f, 0.15442f, 0.652826f),
-                new Quaternion(0.542151f, -0.004798f, 0.10388f, 0.833822f),
+                new Quaternion(0.379919f, 0.147143f, 0.225326f, 0.885008f),
+                new Quaternion(0.176445f, -0.210571f, -0.189863f, 0.942592f),
+                new Quaternion(0.100233f, 0.10634f, -0.218259f, 0.964888f),
+                new Quaternion(-0.214408f, -0.047598f, -0.231418f, 0.947739f),
+                new Quaternion(0.284965f, 0.027108f, 0.038311f, 0.957388f),
+                new Quaternion(0.208601f, 0.036107f, 0.036866f, 0.976638f),
+                new Quaternion(-0.138925f, -0.065208f, -0.340839f, 0.927511f),
+                new Quaternion(0.665619f, 0.096072f, 0.144006f, 0.725937f),
+                new Quaternion(0.597548f, -0.012306f, 0.039589f, 0.800761f),
+                new Quaternion(-0.121488f, -0.058753f, -0.23553f, 0.962452f),
+                new Quaternion(0.721168f, 0.070624f, 0.147541f, 0.673172f),
+                new Quaternion(0.681851f, -0.018021f, 0.072786f, 0.727638f),
+                new Quaternion(-0.083341f, -0.075389f, -0.010026f, 0.993615f),
+                new Quaternion(0.77927f, -0.159167f, 0.168102f, 0.582362f),
+                new Quaternion(0.575566f, -0.008063f, 0.114387f, 0.809676f),
             });
 
         // wrist bent -5, sideways -2 degrees

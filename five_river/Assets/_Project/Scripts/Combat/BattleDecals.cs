@@ -136,9 +136,43 @@ namespace FiveRivers.Combat
             return Mathf.Lerp(start, 1f, 1f - (1f - u) * (1f - u));
         }
 
+        // 2026-12-06 (lead review 6: dark smudges on standing soldiers' faces and uniforms, beside fresh blood): a
+        // projector's box printed on any man standing inside it too. Decals now take only DecalGround, and the ground and
+        // the scene's fixed meshes get that bit added once per scene (never a renderer under an Animator: soldiers, their
+        // rifles, the viewmodel). The bit is added, nothing is taken away, and no light uses it, so the lighting is as it was.
+        // Needs Decal Layers on in the renderer's Decal feature (Settings/PC_Renderer). Rendering layer 5 is named
+        // "DecalGround" in Tags and Layers: no light may use it. Marked when the effects start (not on the first hit, a
+        // whole-scene pass in the first frame of a fight); something made later calls MarkGround(root).
+        public const uint DecalGround = 1u << 5;
+        int groundScene = -1;
+
+        void Start() => MarkGround();
+
+        void MarkGround()
+        {
+            int scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+            if (scene == groundScene) return;
+            groundScene = scene;
+            foreach (var t in Terrain.activeTerrains) if (t != null) t.renderingLayerMask |= DecalGround;
+            foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None)) Mark(r);
+        }
+
+        // ground, walls, sandbags, wrecks: yes. Anyone under an Animator (soldiers, their rifles) or a camera (the
+        // first-person rifle and hands): no
+        public static void MarkGround(GameObject root)
+        {
+            if (root != null) foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true)) Mark(r);
+        }
+
+        static void Mark(MeshRenderer r)
+        {
+            if (r.GetComponentInParent<Animator>(true) == null && r.GetComponentInParent<Camera>(true) == null) r.renderingLayerMask |= DecalGround;
+        }
+
         DecalProjector Take(Queue<DecalProjector> ring, int most, Material material)
         {
             if (material == null || most <= 0 || Time.frameCount == effects.LastClearFrame) return null;
+            MarkGround();
             DecalProjector decal;
             if (ring.Count >= most) { decal = ring.Dequeue(); if (decal == null) decal = Make(material); }
             else decal = Make(material);
@@ -214,6 +248,7 @@ namespace FiveRivers.Combat
             go.transform.SetParent(effects.Container, false);
             var d = go.AddComponent<DecalProjector>();
             d.material = material;
+            d.renderingLayerMask = DecalGround;
             d.drawDistance = config.range;
             d.fadeScale = 0.9f;
             return d;

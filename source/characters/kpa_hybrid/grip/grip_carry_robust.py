@@ -12,9 +12,16 @@ from grip_model import D, unit
 
 LIM = (25.0, 15.0)                 # required, every frame: flex (front/back), dev (side), degrees
 FL, DL = 22.0, 13.0                # solved to: 3 / 2 degrees inside, room for the game's own elbow rule
+FL = next((float(a[5:]) for a in sys.argv if a.startswith('--fl=')), FL)   # --fl=16: more room (the stride's rock added up to 9 degrees in the game, 2026-12-06)
 W = 1.0                            # residual per degree over (the max term x3)
 argv = [a for a in sys.argv[1:] if not a.startswith('--')]
 MIN_ONLY = '--min-only' in sys.argv
+# --low=-0.16: the elbow no higher than this under the shoulder (metres, along the body's up). Each cm over counts as a
+# degree over the wrist limits (2026-12-06: carried, the trigger elbow stood 12 cm under the shoulder and 19 cm out,
+# and the game's elbow-lowering rule could swing it only 15-23 degrees before the wrist ran out). Needs the RUN lines'
+# "up" (the body's up in rifle space).
+# RightCarry 2026-12-06: --low=-0.16 --fl=16 (solved to -0.155: the elbow term stops ~0.5 cm short; -0.19 bent the wrist to the limit and lifted the little finger 21 mm)
+LOW = next((float(a[6:]) for a in sys.argv if a.startswith('--low=')), None)
 K = int(argv[1]) if len(argv) > 1 else 7
 STARTS = int(argv[2]) if len(argv) > 2 else 4
 
@@ -25,6 +32,10 @@ full = np.linalg.norm(A[:, 6:9] - np.array(old['pos']), axis=1) < 0.005
 U, E, Wr = A[full, 0:3], A[full, 3:6], A[full, 6:9]
 L1 = float(np.median(np.linalg.norm(U - E, axis=1))); L2 = float(np.median(np.linalg.norm(E - Wr, axis=1)))
 print('frames %d, carried %d | arm %.3f + %.3f m (game)' % (len(A), full.sum(), L1, L2))
+UP = None
+if LOW is not None:
+    ups = np.array([l.split()[l.split().index('up') + 1:][:3] for l in open(argv[0], encoding='utf-8-sig') if l.startswith('RUN') and ' up ' in l], float)
+    UP = unit(np.median(ups, 0)); print('body up (rifle) %s, elbow at most %.2f m under... over: 1 cm = 1 deg' % (np.round(UP, 3), LOW))
 
 
 def clusters(P, k):
@@ -54,7 +65,10 @@ class Robust(gs.Problem):
         h = self.h
         fl = np.degrees(np.arctan2(f @ h.palm, f @ h.along))
         dv = np.degrees(np.arctan2(f @ h.radial, np.hypot(f @ h.along, f @ h.palm)))
-        return np.maximum(np.abs(fl) - FL, np.abs(dv) - DL), fl, dv, e
+        g = np.maximum(np.abs(fl) - FL, np.abs(dv) - DL)
+        if UP is not None:
+            g = np.maximum(g, (((e - circ[0][:, None]) @ UP) - LOW) * 100.0)
+        return g, fl, dv, e
 
     def least(self, R, T, circ):                            # per shoulder, the swing with the least excess
         G, k = 96, len(circ[0])
@@ -78,8 +92,8 @@ class Robust(gs.Problem):
         _, _, _, b, c, over = circ
         hv = T - fore * self.L2 - S
         ph = np.arctan2((hv * c).sum(1), (hv * b).sum(1))
-        gg, gfl, gdv, _ = (v[:, 0] for v in self.bend(R, T, circ, ph[:, None]))
-        return dict(T=T, g=g, fl=fl, dv=dv, gg=gg, gfl=gfl, gdv=gdv, over=over, ref_swing=pr[0], fore=fore)
+        gg, gfl, gdv, ge = (v[:, 0] for v in self.bend(R, T, circ, ph[:, None]))
+        return dict(T=T, g=g, fl=fl, dv=dv, gg=gg, gfl=gfl, gdv=gdv, over=over, ref_swing=pr[0], fore=fore, e=e, ge=ge, S=S)
 
     def residual(self, x):
         m = self.evaluate(x, self.S)
@@ -147,3 +161,7 @@ pen = max(0.0, -d.min()) * 1000
 print('관통 최대 %.1f mm %s' % (pen, 'ok' if pen <= 1.0 else '-> 1 mm 초과: SPECS 의 pen 을 올려 다시'))
 print('손목 이동 %.1f mm | Fore %s | 손목 꺾임 한도 위반 최대 %+.1f deg'
       % (np.linalg.norm(T0 - pb.T_old) * 1000, np.round(m['fore'], 4), s.max()))
+if UP is not None:
+    eh = (a['e'] - U) @ UP; gh = (a['ge'] - U) @ UP
+    print('elbow under the shoulder (m): least-bend mean %+.3f (%+.3f ~ %+.3f) | game rule mean %+.3f (%+.3f ~ %+.3f)'
+          % (eh.mean(), eh.min(), eh.max(), gh.mean(), gh.min(), gh.max()))
