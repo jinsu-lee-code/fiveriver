@@ -116,7 +116,13 @@ namespace FiveRivers.Narrative
             // 2026-12-05 (API 상태 기계 검토): 검은 판이 다 덮인 뒤에 앞 씬을 끈다 (덮이기 전이면 세계가 사라지는 게 보이고 발밑이 없어진다)
             while (card != null && card.Playing && !card.Covered) yield return null;
             while (switching || unloading) yield return null;
-            if (activeScene != target || m2 == null) yield return StartCoroutine(SwitchTo(target));
+            if (activeScene != target || m2 == null)
+            {
+                // 2026-12-06 (P3 진단): yield return StartCoroutine 으로 기다리면 run(Open)을 멈출 때(시작 화면 · 구간 이동) SwitchTo 도 함께 멈춰
+                // finally 가 돌지 않고 switching 이 굳었다 (switchBeat 가 나간 프레임에서 멈춤) — 전환은 따로 돌리고 플래그로만 기다린다
+                StartCoroutine(SwitchTo(target));
+                while (switching) yield return null;
+            }
             // 2026-12-06 (API 전체 소스 검토): 오류로 나갈 때도 opening 을 푼다 — 남으면 다음 구간 전환까지 재시도가 모두 무시된다
             if (m2 == null) { opening = false; Debug.LogError($"[Mission2] {target} 씬에 Mission2Points 가 없다 — 메뉴 FiveRivers/Setup/Mission Scenes (Incheon + North, Graybox)", this); yield break; }
             // 다부동 지형을 방금 껐다 — 날짜 카드가 걷힐 때까지 빈 하늘에서 떨어지지 않게 검은 화면 아래에서 먼저 옮긴다
@@ -149,14 +155,45 @@ namespace FiveRivers.Narrative
             if (preload != null) preload.allowSceneActivation = false;
         }
 
+        // 2026-12-06 (API 굳음 제거): 씬 읽기 · 켜기 · 내리기 한 번을 기다리는 실시간 한도 (초)
+        const float OpLimit = 15f;
+        // 2026-12-06 (굳음 진단): 씬 전환이 지금 어느 단계인지 · 대기 반복문이 마지막으로 돈 프레임 (점검 도구가 읽는다)
+        string switchStep = "";
+        int switchBeat;
+
+        // 2026-12-06 (API 굳음 제거): 한도를 넘었으면 오류를 남기고 true 를 돌려준다 — 부른 쪽은 그 대기만 포기하고 다음으로 간다
+        bool OverLimit(float since, string what)
+        {
+            if (Time.realtimeSinceStartup - since < OpLimit) return false;
+            Debug.LogError($"[Mission2] {what} 시간 초과 ({OpLimit:0}초) — 대기를 포기하고 다음으로 간다", this);
+            return true;
+        }
+
         // 미리 읽어 둔 것을 켠다. 켜자마자 그 씬의 임무 물체는 끈다(쓸 때 SwitchTo 가 다시 켠다 — 지금 씬과 겹치지 않게)
         IEnumerator FinishPreload()
         {
             if (preload == null) yield break;
             var op = preload; string name = preloadName;
             preload = null; preloadName = null;
+            // 2026-12-06 (API 굳음 제거): 보류 상태(progress 0.9)에 실제로 닿은 뒤에만 켠다 — 읽기 시작 직후(0.00) 켜면 isDone 이 끝내 오지 않아 switching 이 굳었다 (P3 · 결과 화면 곧바로 넘김)
+            switchStep = "FP 0.9 대기 " + name;
+            float since = Time.realtimeSinceStartup;
+            while (!op.isDone && op.progress < 0.9f)
+            {
+                switchBeat = Time.frameCount;
+                if (OverLimit(since, $"{name} 미리 읽기(0.9 도달)")) break;   // 2026-12-06 (API 굳음 제거): 넘어도 아래에서 켜기는 건다 — 보류된 채 남으면 뒤의 읽기 · 내리기가 모두 막힌다
+                yield return null;
+            }
             op.allowSceneActivation = true;
-            while (!op.isDone) yield return null;
+            switchStep = "FP 켜기 대기 " + name;
+            since = Time.realtimeSinceStartup;   // 2026-12-06 (API 굳음 제거): 켜기 대기도 한도 안에서만
+            while (!op.isDone)
+            {
+                switchBeat = Time.frameCount;
+                if (OverLimit(since, $"{name} 켜기")) break;
+                yield return null;
+            }
+            switchStep = "FP 끝 " + name;
             var loaded = PointsIn(name);
             if (loaded != null && loaded != m2) loaded.gameObject.SetActive(false);
         }
@@ -164,44 +201,71 @@ namespace FiveRivers.Narrative
         IEnumerator SwitchTo(string target)
         {
             switching = true;
-            if (!inMission && homeTerrain == null) homeTerrain = Terrain.activeTerrain;
-            // 앞 임무 씬은 먼저 끈다 (같은 좌표대 — 겹치지 않게)
-            if (m2 != null) m2.gameObject.SetActive(false);
-            m2 = null;
-            yield return FinishPreload();
-            if (!Loaded(target) && Application.CanStreamedLevelBeLoaded(target))
+            switchStep = "SW 시작 " + target;
+            // 2026-12-06 (API 굳음 제거): 정상 · 나감 · 시간 초과 · 예외 어디서 끝나든 finally 에서 switching 을 푼다 — 굳으면 Open · UnloadAll 이 영원히 줄을 선다
+            try
             {
-                var op = SceneManager.LoadSceneAsync(target, LoadSceneMode.Additive);
-                while (op != null && !op.isDone) yield return null;
-            }
-            // 다른 임무 씬은 내린다
-            foreach (var other in Scenes)
-                if (other != target && Loaded(other))
+                if (!inMission && homeTerrain == null) homeTerrain = Terrain.activeTerrain;
+                // 앞 임무 씬은 먼저 끈다 (같은 좌표대 — 겹치지 않게)
+                if (m2 != null) m2.gameObject.SetActive(false);
+                m2 = null;
+                yield return FinishPreload();
+                if (!Loaded(target) && Application.CanStreamedLevelBeLoaded(target))
                 {
-                    var op = SceneManager.UnloadSceneAsync(other);
-                    while (op != null && !op.isDone) yield return null;
+                    switchStep = "SW 읽기 " + target;
+                    var op = SceneManager.LoadSceneAsync(target, LoadSceneMode.Additive);
+                    float since = Time.realtimeSinceStartup;   // 2026-12-06 (API 굳음 제거): 읽기 대기 한도
+                    while (op != null && !op.isDone)
+                    {
+                        switchBeat = Time.frameCount;
+                        if (OverLimit(since, $"{target} 읽기")) break;
+                        yield return null;
+                    }
                 }
-            if (!director.Flow.Section.IsMission2())   // 읽는 사이 시작 화면 등으로 나갔다 → 켜지 않는다 (내리기는 Leave 의 UnloadAll 이 switching 이 풀리길 기다렸다가 한다)
-            {
-                var stray = PointsIn(target);
-                if (stray != null) stray.gameObject.SetActive(false);   // 내리기 전까지 다부동과 겹치지 않게
+                // 다른 임무 씬은 내린다
+                foreach (var other in Scenes)
+                    if (other != target && Loaded(other))
+                    {
+                        switchStep = "SW 내리기 " + other;
+                        var op = SceneManager.UnloadSceneAsync(other);
+                        float since = Time.realtimeSinceStartup;   // 2026-12-06 (API 굳음 제거): 내리기 대기 한도 — 넘으면 남은 씬은 다음 UnloadAll 이 다시 내린다
+                        while (op != null && !op.isDone)
+                        {
+                            switchBeat = Time.frameCount;
+                            if (OverLimit(since, $"{other} 내리기(전환 중)")) break;
+                            yield return null;
+                        }
+                    }
+                if (!director.Flow.Section.IsMission2())   // 읽는 사이 시작 화면 등으로 나갔다 → 켜지 않는다 (내리기는 Leave 의 UnloadAll 이 switching 이 풀리길 기다렸다가 한다)
+                {
+                    var stray = PointsIn(target);
+                    if (stray != null) stray.gameObject.SetActive(false);   // 내리기 전까지 다부동과 겹치지 않게
+                    switchStep = "SW 나감(켜지 않음) " + target;
+                    switching = false;
+                    yield break;
+                }
+                switchStep = "SW 켬 " + target;
+                activeScene = target;
+                inMission = true;
+                m2 = PointsIn(target);   // 2026-12-06 (API 굳음 제거): 시간 초과로 못 켰으면 null — Open 이 이것을 보고 오류 경로로 간다
                 switching = false;
-                yield break;
+                if (m2 == null) yield break;
+                m2.gameObject.SetActive(true);
+                placePending = true;
+                // 다부동 지형을 끈다 → Terrain.activeTerrain 이 임무 지형이 된다
+                if (homeTerrain != null && homeTerrain != m2.terrain) homeTerrain.gameObject.SetActive(false);
+                m2.homeTerrain = homeTerrain;
+                // NavMesh: 씬을 켤 때 한 번 굽는다 (검은 화면 아래)
+                var surface = m2.GetComponent<NavMeshSurface>();
+                if (surface != null && surface.navMeshData == null) surface.BuildNavMesh();
             }
-            activeScene = target;
-            inMission = true;
-            m2 = PointsIn(target);
-            switching = false;
-            if (m2 == null) yield break;
-            m2.gameObject.SetActive(true);
-            placePending = true;
-            // 다부동 지형을 끈다 → Terrain.activeTerrain 이 임무 지형이 된다
-            if (homeTerrain != null && homeTerrain != m2.terrain) homeTerrain.gameObject.SetActive(false);
-            m2.homeTerrain = homeTerrain;
-            // NavMesh: 씬을 켤 때 한 번 굽는다 (검은 화면 아래)
-            var surface = m2.GetComponent<NavMeshSurface>();
-            if (surface != null && surface.navMeshData == null) surface.BuildNavMesh();
+            finally
+            {
+                switching = false;   // 2026-12-06 (API 굳음 제거): 반드시 풀린다
+                switchStep += " · 끝";
+            }
         }
+
 
         static Mission2Points PointsIn(string scene)
         {
@@ -255,14 +319,26 @@ namespace FiveRivers.Narrative
             if (inMission) yield break;   // 기다리는 사이 임무가 다시 시작됐다 — 방금 켠 씬을 내리지 않는다
             // 2026-12-05 (API 회귀 검토): 미리 읽기를 마저 켜는 몇 초 사이 임무가 다시 시작되면 SwitchTo 가 켠 씬을 이 뒤에서 내렸다 — 내리는 동안 SwitchTo 를 세운다
             unloading = true;
-            yield return FinishPreload();
-            foreach (var s in Scenes)
-                if (!inMission && Loaded(s))
-                {
-                    var op = SceneManager.UnloadSceneAsync(s);
-                    while (op != null && !op.isDone) yield return null;
-                }
-            unloading = false;
+            // 2026-12-06 (API 굳음 제거): 시간 초과 · 예외에도 finally 에서 unloading 을 푼다
+            try
+            {
+                yield return FinishPreload();
+                foreach (var s in Scenes)
+                    if (!inMission && Loaded(s))
+                    {
+                        var op = SceneManager.UnloadSceneAsync(s);
+                        float since = Time.realtimeSinceStartup;   // 2026-12-06 (API 굳음 제거): 내리기 대기 한도
+                        while (op != null && !op.isDone)
+                        {
+                            if (OverLimit(since, $"{s} 내리기")) break;
+                            yield return null;
+                        }
+                    }
+            }
+            finally
+            {
+                unloading = false;
+            }
         }
 
         void Begin(FlowSection section)

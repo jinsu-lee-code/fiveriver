@@ -63,6 +63,7 @@ namespace FiveRivers.Combat
         static readonly int CrouchRunStateId = Animator.StringToHash("CrouchRun");
         static readonly int CrouchAimStateId = Animator.StringToHash("Crouch_Aim");
         static readonly int FireCrouchStateId = Animator.StringToHash("Fire_Crouch");
+        static readonly int FireStandStateId = Animator.StringToHash("Fire_Stand");
         float crouchFootSpeed = 2.55f;
         // Advancing, the rifle is carried at port arms by code (CrouchCarryEuler); the clip's own hand line arrives
         // almost level through the humanoid retarget.
@@ -77,6 +78,7 @@ namespace FiveRivers.Combat
         public static float CrouchTriggerWeight = 0.85f;
         public static Vector3 CrouchCarryEuler = new Vector3(-30f, -50f, 0f); // port arms: across the body, butt by the right hip, muzzle up and left (2026-11-15)
         float crouchTurn, advanceCarry;
+        bool firstPosed;
 
         [SerializeField] Transform model;
         [SerializeField] Transform muzzle;
@@ -234,6 +236,9 @@ namespace FiveRivers.Combat
                 else transform.rotation = Quaternion.RotateTowards(transform.rotation, deathFacing, DeathTurnRate * Time.deltaTime);
             }
             if (handIK != null) handIK.FeetOnSlope = state != State.Dead && GroundFeet;
+            // Spawned after this frame's animation pass, his first frame was the model's rest pose with the rifle and
+            // the hands fitted onto it (both wrists bent 100+ degrees). Pose him once before the first fitting (2026-12-06).
+            if (!firstPosed && animator != null && animator.isActiveAndEnabled && animator.runtimeAnimatorController != null) { firstPosed = true; if (!phaseSeeded) SeedPhase(); animator.Update(0f); }
             if (state != State.Dead) { FollowCrouchRun(); KeepFeetOnGround(); }
             if (rifle == null || rifleDropped || rightHand == null || leftHand == null) return;
             // The clips hold the hands close together, so the bare hand-to-hand line lies across the chest.
@@ -246,7 +251,11 @@ namespace FiveRivers.Combat
             // walk of the first steps included; the stoop waits for the crouched run.
             float run = Mathf.SmoothStep(0f, 1f, crouchTurn);
             // 2026-12-01 (AA 검수: 후퇴 때 소총을 어깨 · 얼굴 높이 수평으로 들어 겨누며 뛰는 것처럼 보였다): 후퇴도 돌격처럼 몸 앞에 비스듬히 낮춰 든다
-            advanceCarry = Mathf.MoveTowards(advanceCarry, CrouchCarryOverride && ((state == State.Advance && !Halted) || state == State.Retreat) && CrouchAdvance ? 1f : 0f, Time.deltaTime * 4f);
+            // 2026-12-06: moving off from a halt or a cover, the carry waits for the run clip to take over from the aiming
+            // clip. Carried while the arms still held the aim, the support wrist bent 60-75 degrees for ~0.3 s. Halting,
+            // it gives way only as the aiming clip comes in (dropped at once, the wrist bent 27-29 degrees).
+            float aimClip = Mathf.Max(Mathf.Max(StateWeight(IdleAimStateId), StateWeight(FireStandStateId)), Mathf.Max(StateWeight(CrouchAimStateId), StateWeight(FireCrouchStateId)));
+            advanceCarry = Mathf.MoveTowards(advanceCarry, CrouchCarryOverride && (state == State.Advance || state == State.Retreat) && CrouchAdvance ? 1f - aimClip : 0f, Time.deltaTime * 4f);
             float crouchCarry = CrouchCarryOverride ? Mathf.Max(run, Mathf.SmoothStep(0f, 1f, advanceCarry)) : 0f;
             float stride = animator != null ? animator.GetCurrentAnimatorStateInfo(0).normalizedTime * Mathf.PI * 2f : 0f;
             if (handIK != null && crouchCarry > 0f)
@@ -258,6 +267,8 @@ namespace FiveRivers.Combat
             }
             // in cover: turned half right, the rifle in the shoulder (eased in and out; never while a carry is on)
             bool shoulderUp = state == State.Cover ? Time.time - coverAt > CoverSettle : Halted && Time.time - advanceHaltAt > 0.1f;   // 자리 잡은 뒤에 (12-02)
+            // moving off again: the rifle stays in the shoulder until the run clip has taken the arms (2026-12-06)
+            if (!shoulderUp && (state == State.Advance || state == State.Retreat) && shoulderTurn > 0f && aimClip > 0f) shoulderUp = true;
             shoulderTurn = Mathf.MoveTowards(shoulderTurn, ShoulderAim && shoulderUp ? 1f : 0f, Time.deltaTime * ShoulderRate);
             float shoulderW = Mathf.SmoothStep(0f, 1f, shoulderTurn) * (1f - Mathf.Max(RunCarryWeight(), crouchCarry));
             Blade(shoulderW);
@@ -275,11 +286,21 @@ namespace FiveRivers.Combat
             // The carry eases in and out with the run clip.
             float carry = RunCarryWeight();
             if (carry > 0f) rotation = Quaternion.Slerp(rotation, transform.rotation * Quaternion.Euler(RunCarryEuler), carry);
+            // Moving off again after a halt, the rifle goes from the shoulder straight into the carry, never through the
+            // clip's hand line: the shoulder eased out while the carry was still easing in, and for ~0.4 s the barrel
+            // swung back across the chest with the wrists bent 60-75 degrees (2026-12-06). The shoulder now holds what
+            // the carry has not taken yet. (Carried from the start, the aiming arms' clip bent them even more.) Halting,
+            // the same the other way: the shoulder takes what the carry gives up (the 0.1 s settle left it in the hand line).
+            bool offTheShoulder = CrouchCarryOverride && CrouchAdvance && ShoulderAim && ((state == State.Advance && (Halted || shoulderTurn > 0f)) || (state == State.Retreat && shoulderTurn > 0f));
+            if (offTheShoulder) shoulderW = Mathf.Max(shoulderW, 1f - crouchCarry);
+            float carryTurn = offTheShoulder ? 1f : crouchCarry;
             // advancing: port arms, and it rocks with the stride. The muzzle dips at each footfall and swings toward the leading leg
-            if (crouchCarry > 0f)
+            if (carryTurn > 0f)
             {
-                var euler = CrouchCarryEuler + new Vector3(CrouchRock.x * Mathf.Sin(stride * 2f), CrouchRock.y * Mathf.Sin(stride), CrouchRock.z * Mathf.Sin(stride));
-                rotation = Quaternion.Slerp(rotation, transform.rotation * Quaternion.Euler(euler), crouchCarry);
+                // the rock goes with the run: half in the shoulder it followed the aiming clip's time, the muzzle swaying while he stood
+                float rock = offTheShoulder ? crouchCarry : 1f;
+                var euler = CrouchCarryEuler + rock * new Vector3(CrouchRock.x * Mathf.Sin(stride * 2f), CrouchRock.y * Mathf.Sin(stride), CrouchRock.z * Mathf.Sin(stride));
+                rotation = Quaternion.Slerp(rotation, transform.rotation * Quaternion.Euler(euler), carryTurn);
             }
             // Running, the wood passes above and to the left of the trigger wrist: the palm, not the wrist bone, lies
             // on it (with the wrist on the axis the hand sat on top of the receiver). Aiming keeps the clip's grip.
@@ -726,6 +747,18 @@ namespace FiveRivers.Combat
             if (animator != null) animator.SetTrigger(FireId);
         }
 
+        void SeedPhase()
+        {
+            phaseSeeded = true;
+            var first = animator.GetCurrentAnimatorStateInfo(0);
+            // Sent in on the advance, he starts in the controller's standing aim with the rifle in the shoulder, so his
+            // first steps take it from the shoulder into the carry: in the aim with neither, the hands sat on the
+            // clip's hand line and the wrists bent 50-100 degrees for ~0.3 s. (Started in the crouched run at a
+            // standstill, the controller dropped him to the kneeling aim and up again.) 2026-12-06
+            if (CrouchAdvance && CrouchCarryOverride && ShoulderAim && state == State.Advance) shoulderTurn = 1f;
+            if (first.fullPathHash != 0 && !animator.IsInTransition(0)) animator.Play(first.fullPathHash, 0, stridePhase);
+        }
+
         void ApplyPose()
         {
             if (animator != null)
@@ -733,12 +766,7 @@ namespace FiveRivers.Combat
                 float speed = agent.velocity.magnitude;
                 animator.SetFloat(SpeedId, speed);
                 // his own place in the state he spawned in (all of a wave used to start their idle on the same frame)
-                if (!phaseSeeded && animator.isInitialized)
-                {
-                    phaseSeeded = true;
-                    var first = animator.GetCurrentAnimatorStateInfo(0);
-                    if (first.fullPathHash != 0 && !animator.IsInTransition(0)) animator.Play(first.fullPathHash, 0, stridePhase);
-                }
+                if (!phaseSeeded && animator.isInitialized) SeedPhase();
                 int current = animator.GetCurrentAnimatorStateInfo(0).shortNameHash;
                 // 전진은 숙인 달리기, 철수는 선 달리기 (2026-11-13).
                 // 2026-11-23 (사용자 지시 "달리기 모션이 어색한 부분도 고치고"), 1초에 30장 기록으로 본 세 가지:

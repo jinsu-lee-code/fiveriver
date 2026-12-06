@@ -126,13 +126,15 @@ namespace FiveRivers.Combat
         // Kneeling, his left shoulder moves a few centimetres from man to man and frame to frame: where the arm falls
         // short, the hand takes the fore-end that much nearer (its section is the same all along there).
         public static float SlideMost = 0.1f;
-        // Between under the magazine and any hold on the fore-end the hand drops this far off the rifle on the way
-        // (straight across, its fingers went 14 mm through the magazine).
+        // Off = the trigger elbow follows only the hold's fixed hint, carried too (before 2026-12-06; comparison)
+        public static bool FollowForearm = true;
+        // Half way between carried and shouldered the trigger hand stands this far out and back (rifle space), so the ball
+        // of the thumb passes the small of the stock.
         public static Vector3 TriggerClear = new Vector3(0.012f, 0f, -0.012f);
-        public static float MagazineClear = 0.05f;   // (0.035 still let it graze the magazine by 6 mm, 2026-11-23)
         public float SupportWristBend { get; private set; }   // degrees between forearm and hand (check values)
         public float TriggerWristBend { get; private set; }
         public float SupportShort { get; private set; }       // how far each wrist stayed from its hold, metres (check values)
+        public float SupportBendOver { get; private set; }    // degrees the support hand was turned back by SupportBendMost (check values)
         public float TriggerShort { get; private set; }
 
         static readonly Unity.Profiling.ProfilerMarker ShapeMarker = new Unity.Profiling.ProfilerMarker("EnemyHandIK.Shape");
@@ -162,6 +164,17 @@ namespace FiveRivers.Combat
             var rightAt = rifle.TransformPoint(Vector3.Lerp(carried.Wrist, aimed.Wrist, shouldered) + rightWay);
             var rightTurn = rifle.rotation * Quaternion.Slerp(carried.Turn, aimed.Turn, shouldered);
             var rightElbow = body.TransformDirection(Vector3.Slerp(carried.Elbow, aimed.Elbow, shouldered));
+            // (2026-12-06, "달릴 때 손 고쳐"): carried, the rifle rocks with the stride and his shoulder moves up to 5 cm in its
+            // space, so the fixed elbow hint left the trigger wrist bent -27 / -23 degrees on average (solved -20 / -16, up to
+            // 49 on a stride). The elbow is swung each frame to where the forearm comes in along the solved line from the hand
+            // (the only freedom left: wrist place and hand turn stay); shouldered, the hold's own hint as before.
+            if (FollowForearm && shouldered < 1f)
+            {
+                var foreLocal = Vector3.Slerp(Quaternion.Inverse(carried.Turn) * carried.Fore, Quaternion.Inverse(aimed.Turn) * aimed.Fore, shouldered);
+                var elbowAt = rightAt - rightTurn * foreLocal.normalized * Vector3.Distance(rightFore.position, rightHand.position);
+                var follow = elbowAt - rightUpper.position;
+                if (follow.sqrMagnitude > 1e-6f) rightElbow = Vector3.Slerp(follow.normalized, rightElbow.normalized, shouldered);
+            }
             TriggerShort = Place(rightUpper, rightFore, rightHand, rightAt, rightTurn, rightElbow, weight);
             for (int i = 0; i < rightJoints.Length; i++)
             {
@@ -172,14 +185,25 @@ namespace FiveRivers.Combat
                 joint.localRotation = weight < 1f ? Quaternion.Slerp(joint.localRotation, turn, weight) : turn;
             }
 
-            // support hand: under the magazine standing in the aim, on the fore-end kneeling and on the move
+            // support hand: on the fore-end in the aim (standing and kneeling) and on the move
+            // (2026-12-06: standing it cupped the magazine from below like a pistol's support hand, so on the way there it
+            // also dropped MagazineClear to pass the magazine - both gone, it only slides along the fore-end now)
             EnemyGrips.Hold run = EnemyGrips.LeftRun, stand = EnemyGrips.LeftStand, knee = EnemyGrips.LeftKneel, across = EnemyGrips.LeftLow;
             var leftAt = rifle.TransformPoint(Vector3.Lerp(Vector3.Lerp(run.Wrist, Vector3.Lerp(stand.Wrist, knee.Wrist, kneel), aim), across.Wrist, low));
-            float underMagazine = aim * (1f - kneel) * (1f - low);
-            leftAt -= rifle.up * (MagazineClear * Mathf.Sqrt(Mathf.Clamp01(4f * underMagazine * (1f - underMagazine))));
             var leftTurn = rifle.rotation * Mix(run.Turn, stand.Turn, knee.Turn, across.Turn, aim, kneel, low);
             var leftElbow = body.TransformDirection(Vector3.Lerp(Vector3.Lerp(run.Elbow, Vector3.Lerp(stand.Elbow, knee.Elbow, kneel), aim), across.Elbow, low));
-            SupportShort = Place(leftUpper, leftFore, leftHand, SlideIntoReach(leftAt), leftTurn, leftElbow, weight);
+            leftAt = SlideIntoReach(leftAt);
+            // (2026-12-06) the same for the support elbow: halting, half way from the carry to the aim the fixed hints left
+            // the wrist bent back 26-30 degrees for a frame or two. It swings to where the forearm comes in along the
+            // solved line (blended like the hand), so the hand's turn on the wood is what decides the wrist.
+            if (FollowForearm)
+            {
+                var foreLocal = Vector3.Lerp(Vector3.Lerp(ForeInHand(run), Vector3.Lerp(ForeInHand(stand), ForeInHand(knee), kneel), aim), ForeInHand(across), low);
+                var elbowAt = leftAt - leftTurn * foreLocal.normalized * Vector3.Distance(leftFore.position, leftHand.position);
+                var follow = elbowAt - leftUpper.position;
+                if (follow.sqrMagnitude > 1e-6f) leftElbow = follow.normalized;
+            }
+            SupportShort = Place(leftUpper, leftFore, leftHand, leftAt, leftTurn, leftElbow, weight);
             for (int i = 0; i < leftJoints.Length; i++)
             {
                 var joint = leftJoints[i];
@@ -188,9 +212,30 @@ namespace FiveRivers.Combat
                 joint.localRotation = weight < 1f ? Quaternion.Slerp(joint.localRotation, turn, weight) : turn;
             }
 
+            // (2026-12-06) last resort for the support wrist: halting, for a frame or two half way from the carry to the aim
+            // the arm could not bring the forearm onto the solved line and the wrist bent back 26-30 degrees. Past the
+            // limit the hand turns back about the wrist by what is over (a few degrees; the palm stays on the wood).
+            if (leftJoints[6] != null && SupportBendMost < 180f)
+            {
+                var foreDir = leftHand.position - leftFore.position;
+                var handDir = leftJoints[6].position - leftHand.position;
+                float bend = Vector3.Angle(foreDir, handDir);
+                SupportBendOver = Mathf.Max(0f, bend - SupportBendMost);
+                if (bend > SupportBendMost)
+                {
+                    var to = Vector3.Slerp(handDir.normalized, foreDir.normalized, (bend - SupportBendMost) / bend);
+                    leftHand.rotation = Quaternion.FromToRotation(handDir, to) * leftHand.rotation;
+                }
+            }
+
             TriggerWristBend = Bend(rightFore, rightHand, rightJoints[6]);
             SupportWristBend = Bend(leftFore, leftHand, leftJoints[6]);
         }
+
+        // How far the support wrist may bend (degrees, forearm to hand) before the hand is turned back; 180 = off
+        public static float SupportBendMost = 24f;
+
+        static Vector3 ForeInHand(EnemyGrips.Hold hold) => Quaternion.Inverse(hold.Turn) * hold.Fore;
 
         static Quaternion Mix(Quaternion run, Quaternion stand, Quaternion knee, Quaternion across, float aim, float kneel, float low)
         {

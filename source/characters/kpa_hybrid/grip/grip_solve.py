@@ -21,12 +21,12 @@ pose = {k: np.mean(v, 0) for k, v in groups.items()}
 # targets (rifle space). knuckle: the middle finger's; tips: the bones' ends; at: (finger, joint position, where, tolerance)
 SPECS = {
     'RightCarry': dict(side='Right', pose='carry', hint=(0.25, -0.5, -0.8), F=(0.05, -0.8, 0.55), N=(-1, 0, 0),
-                       knuckle=(0.036, -0.032, -0.010), straight=(1,), wrist=(20, 12), knuckle_tol=0.035,   # (2026-11-23: 55/26 left the wrist bent 67 degrees on the run)
+                       knuckle=(0.036, -0.032, -0.010), straight=(1,), wrist=(20, 12), knuckle_tol=0.035, palm_w=900, palm_k=18, pen=2000,   # (2026-12-06: solved by grip_carry_robust.py over the shoulder in every frame of the run, run_samples.txt - wrist within 25 / 15 degrees in all of them) (2026-11-23: 55/26 left the wrist bent 67 degrees on the run)
                        at=[(1, 3.0, (0.031, -0.008, 0.078), 0.006), (0, 3.0, (-0.018, 0.016, -0.018), 0.012),
                            (2, 3.0, (-0.022, -0.030, -0.004), 0.015), (3, 3.0, (-0.022, -0.036, -0.026), 0.015),
                            (4, 3.0, (-0.015, -0.046, -0.046), 0.015)]),
     'RightAim': dict(side='Right', pose='kneel', hint=(0.95, 0.0, -0.2), swing=22, F=(-0.4, -0.6, 0.7), N=(-1, 0, 0),
-                     knuckle=(0.036, -0.030, -0.012), straight=(), trigger=True,
+                     knuckle=(0.036, -0.030, -0.012), straight=(), trigger=True, palm_w=200, palm_k=18,   # (2026-12-06: palm 18 mm off the wrist of the stock -> 6 mm)
                      clear_heads=('kneel', 'stand'), at=[(1, 2.55, (0.000, -0.040, 0.0495), 0.002), (1, 3.0, (-0.010, -0.041, 0.047), 0.005), (0, 3.0, (-0.022, 0.008, -0.044), 0.012),
                          (2, 3.0, (-0.022, -0.030, -0.004), 0.015), (3, 3.0, (-0.022, -0.036, -0.026), 0.015),
                          (4, 3.0, (-0.015, -0.046, -0.046), 0.015)]),
@@ -45,11 +45,14 @@ SPECS = {
                       at=[(0, 3.0, (-0.036, 0.030, 0.345), 0.014), (1, 3.0, (0.030, 0.032, 0.345), 0.016),
                           (2, 3.0, (0.028, 0.036, 0.316), 0.014), (3, 3.0, (0.028, 0.032, 0.290), 0.016),
                           (4, 3.0, (0.030, 0.018, 0.268), 0.018)]),
-    'LeftStand': dict(side='Left', pose='stand', hint=(-0.6, -0.8, 0.0), F=(0.75, 0.15, 0.6), N=(0, 1, 0),
-                      knuckle=(0.008, -0.068, 0.135), straight=(), thumb=(8, 10), pen=700, wrist=(25, 12),
-                      at=[(0, 3.0, (-0.034, -0.012, 0.170), 0.008), (1, 3.0, (0.024, 0.000, 0.200), 0.022),
-                          (2, 3.0, (0.030, -0.004, 0.172), 0.022), (3, 3.0, (0.028, -0.014, 0.146), 0.022),
-                          (4, 3.0, (0.024, -0.030, 0.124), 0.024)]),
+    # (2026-12-06, 사용자 "권총을 서서 겨눌 때의 손 모양 이게 왜 있냐"): standing, the left hand cupped the magazine from below
+    # like a pistol's support hand (knuckle 0.135, the clip's arm folded in). Now on the fore-end as kneeling: the standing
+    # arm reaches it (shoulder to knuckle 0.34 m of 0.41 m), wrist -3 degrees, fingers round the wood
+    'LeftStand': dict(side='Left', pose='stand', hint=(-0.6, -0.8, 0.0), F=(1, 0.05, 0.3), N=(0, 1, 0),
+                      knuckle=(0.014, -0.022, 0.305), straight=(),
+                      at=[(0, 3.0, (-0.036, 0.030, 0.345), 0.014), (1, 3.0, (0.030, 0.032, 0.345), 0.016),
+                          (2, 3.0, (0.028, 0.036, 0.316), 0.014), (3, 3.0, (0.028, 0.032, 0.290), 0.016),
+                          (4, 3.0, (0.030, 0.018, 0.268), 0.018)]),
 }
 
 
@@ -97,7 +100,7 @@ class Problem:
                 for part in (along < 0.035, along >= 0.035):
                     p2 = pad[part][::2]
                     if len(p2) >= 6:
-                        self.groups.append((p2, 50.0, 10))
+                        self.groups.append((p2, float(spec.get('palm_w', 50.0)), min(len(p2), spec.get('palm_k', 10))))   # (2026-12-06: palm_k - how many palm points must lie on the wood; 10 let the palm stand 18 mm off the wrist of the stock)
                         sel += list(p2)
             if weight and len(pad) >= 4:
                 p2 = pad[::max(1, len(pad) // 45)]
