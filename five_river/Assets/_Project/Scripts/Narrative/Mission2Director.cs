@@ -390,6 +390,9 @@ namespace FiveRivers.Narrative
 
         // ───────── 구간들 ─────────
 
+        // 상륙정 램프가 닫힌 채 앞으로 기운 각도(도). 블렌더 출력값. 내림 각도 = 90 - RampLean → 내리면 수평
+        public const float RampLean = 11.35f;
+
         // 임무 2 · 9.15 오후 인천 (국군 해병 신병 시점): 상륙정을 타고 함포 사격 속에 방파제로 → 램프가 내려가면 사다리(F 길게)로
         // 방파제를 넘고 → 방파제 뒤 진지를 치우고 → 첫 골목으로. 상륙정이 가는 동안은 시점만 (배와 함께 몸이 실려 간다)
         IEnumerator Incheon()
@@ -425,10 +428,10 @@ namespace FiveRivers.Narrative
                 subtitles.Say(text.m2IncheonRamp);
                 for (float a = 0f; a < 1f; a += Time.deltaTime / 0.8f)
                 {
-                    if (m2.incheonRamp != null) m2.incheonRamp.localRotation = Quaternion.Euler(90f * a, 0f, 0f);
+                    if (m2.incheonRamp != null) m2.incheonRamp.localRotation = Quaternion.Euler((90f - RampLean) * a, 0f, 0f);
                     yield return null;
                 }
-                if (m2.incheonRamp != null) m2.incheonRamp.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                if (m2.incheonRamp != null) m2.incheonRamp.localRotation = Quaternion.Euler(90f - RampLean, 0f, 0f);
                 player.Gate.Mode = ControlMode.Full;
             }
             // 사다리: 가장 가까운 사다리 아래에서 F 길게 → 방파제 위로

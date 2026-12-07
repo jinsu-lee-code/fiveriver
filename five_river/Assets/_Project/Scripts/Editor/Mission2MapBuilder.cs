@@ -154,6 +154,8 @@ namespace FiveRivers.EditorTools
                 BuildAirfield(m2);
                 BuildPyongyang(m2);
             }
+            // 2026-12-07 그레이박스 위에 바르코 모델을 입힌다 (렌더러만 끄고 "Model" 자식 추가. 충돌체 · 연결은 그대로, 모델 파일이 없으면 그레이박스 유지)
+            Mission2Dressing.Apply(root, terrain, incheon);
             EditorUtility.SetDirty(m2);
 
             // 굽지는 않는다 — 런타임이 M2 진입 때 굽는다. 설정은 다부동 [Map] 과 같게, 층은 NavMeshBootstrap 이 굽기 전에 거르는 것과 같게
@@ -290,13 +292,19 @@ namespace FiveRivers.EditorTools
             var ramp = new GameObject("RampHinge").transform;   // 앞 아래 모서리를 축으로 내린다
             ramp.SetParent(boat, false);
             ramp.position = new Vector3(4900f, SeaLevel + 0.3f, 644.5f);
-            Solid(ramp, "Ramp", new Vector3(4900f, SeaLevel + 1.2f, 644.5f), new Vector3(3.2f, 1.8f, 0.2f), Metal);
+            // 모델 램프에 맞춘 충돌체 (길이 · 두께 = 블렌더 출력값). 내리면 윗면 = 경첩 높이
+            const float rampLength = 2.366f, rampThick = 0.541f;
+            var rampBox = Solid(ramp, "Ramp", ramp.position, new Vector3(3.2f, rampLength, rampThick), Metal).transform;
+            rampBox.localRotation = Quaternion.Euler(FiveRivers.Narrative.Mission2Director.RampLean, 0f, 0f);
+            rampBox.localPosition = rampBox.localRotation * new Vector3(0f, rampLength * 0.5f, rampThick * 0.5f);
             m2.incheonBoat = boat;
             m2.incheonRamp = ramp;
             m2.incheonBoatStart = Point("IncheonBoatStart", 4900f, 640f, 0f);
             m2.incheonBoatStart.position = new Vector3(4900f, SeaLevel, 640f);
-            m2.incheonBoatEnd = Point("IncheonBoatEnd", 4900f, WallZ - 6.7f, 0f);   // 램프 끝이 방파제 면에 닿는 자리
-            m2.incheonBoatEnd.position = new Vector3(4900f, SeaLevel, WallZ - 6.7f);
+            // 램프 끝이 방파제 바다 쪽 면(WallZ - 1.5)에 닿는 자리: 배 원점 = 면 - 내린 램프 길이 - 경첩 앞 거리 4.5 (2026-12-07 모델 램프 길이에 맞춤, 전엔 1.5 m 박혔다)
+            float boatEndZ = WallZ - 1.5f - rampLength - 4.5f;
+            m2.incheonBoatEnd = Point("IncheonBoatEnd", 4900f, boatEndZ, 0f);
+            m2.incheonBoatEnd.position = new Vector3(4900f, SeaLevel, boatEndZ);
             // 플레이어 자리: 상륙정 안 가운데 (배의 자식 — 배와 함께 움직인다)
             var start = new GameObject("Start_8_Incheon").transform;
             start.SetParent(boat, false);
@@ -323,10 +331,11 @@ namespace FiveRivers.EditorTools
             m2.incheonShore = new Transform[shore.Length];
             for (int i = 0; i < shore.Length; i++) m2.incheonShore[i] = Point("IncheonShell_" + i, shore[i].x, shore[i].y, 0f);
             // 첫 골목: 집 사이 폭 6 m (x 4900), z 850~915
+            // 2026-12-07 높이 5~7 → 7~9: 바르코 2층 상점 모델(폭 10 에 높이 약 7)이 충돌체보다 높아 위층을 총알이 지나가지 않게
             for (int i = 0; i < 6; i++)
             {
-                Box(g, "IncheonHouse_W_" + i, 4891f, 852f + 12f * i, new Vector3(10f, 5f + i % 3, 10f), Concrete);
-                Box(g, "IncheonHouse_E_" + i, 4909f, 852f + 12f * i, new Vector3(10f, 6f - i % 2, 10f), Stone);
+                Box(g, "IncheonHouse_W_" + i, 4891f, 852f + 12f * i, new Vector3(10f, 7f + i % 3, 10f), Concrete);
+                Box(g, "IncheonHouse_E_" + i, 4909f, 852f + 12f * i, new Vector3(10f, 8f - i % 2, 10f), Stone);
             }
             m2.goals[8] = Point("Goal_8_Incheon", 4900f, 905f, 0f);
         }
@@ -508,6 +517,11 @@ namespace FiveRivers.EditorTools
             Box(g, "Hangar_East", hx + 14.75f, hz, new Vector3(0.5f, 10.2f, 20f), Metal);
             Solid(g, "Hangar_Roof", G(hx, hz, 10.2f), new Vector3(30f, 0.4f, 20f), Metal);
             Solid(g, "Hangar_Header", G(hx, hz - 9.75f, 9f), new Vector3(30f, 2f, 0.5f), Metal);
+            // 2026-12-07 문 닫힌 모델에 맞춰 앞면을 막는다 (임무는 문 앞 z 605 까지만 간다). 남쪽 면 z 610.0, 높이 0~10
+            Box(g, "Hangar_Front", hx, hz - 9.75f, new Vector3(30f, 10.2f, 0.5f), Metal);
+            // 모델 아치 지붕(꼭대기 12 m): 지붕 위 1.8 m 를 두 단으로 덮는다 (10.2~11.1 폭 22, 11.1~12.0 폭 12)
+            Solid(g, "Hangar_Arch_0", G(hx, hz, 10.65f), new Vector3(22f, 0.9f, 20f), Metal);
+            Solid(g, "Hangar_Arch_1", G(hx, hz, 11.55f), new Vector3(12f, 0.9f, 20f), Metal);
 
             // 모래주머니 반원 진지 4곳 (남쪽 반원, 반지름 2.2 m, 5 토막). 진지마다 뒤에 2명 자리
             Vector2[] nests = { new(4600, 565), new(4630, 580), new(4672, 578), new(4702, 565) };
@@ -540,14 +554,14 @@ namespace FiveRivers.EditorTools
                 Box(g, "House_E_" + i, 4861f, 225f + 12f * i, new Vector3(10f, 8.2f + (i * 5 + 2) % 7, 10f), Concrete);
             }
             // 교회 12 x 10(높이) x 16 + 남쪽 끝 지붕 위 종탑 4 x 10(높이) x 4. 종 = 종탑 꼭대기
-            Box(g, "Church", 4872f, 330f, new Vector3(12f, 10.2f, 16f), Stone);
+            Box(g, "Church", 4872f, 330f, new Vector3(10.75f, 10.2f, 16f), Stone);
             float roof = Y(4872f, 324f) + 10f;
             Solid(g, "BellTower", new Vector3(4872f, roof + 5f, 324f), new Vector3(4f, 10f, 4f), Stone);
             m2.bell = new GameObject("Bell").transform;
             m2.bell.SetParent(g, false);
             m2.bell.position = new Vector3(4872f, roof + 10f, 324f);
             // 시청 30 x 16(높이) x 14, 남쪽 면이 거리 끝을 바라본다
-            Box(g, "CityHall", 4850f, 435f, new Vector3(30f, 16.2f, 14f), Concrete);
+            Box(g, "CityHall", 4850f, 435f, new Vector3(30f, 14.77f, 14f), Concrete);
 
             Section(m2, 6, "Pyongyang", new(4850, 210), new(4850, 410));
             m2.starts[7] = Point("Start_7_Ending", 4850f, 410f, 0f); // 결말: 시청 앞 (goal 없음)
